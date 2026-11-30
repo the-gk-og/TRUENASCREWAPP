@@ -1,0 +1,27 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Some jobs need training first: running the lighting desk, rigging, using the genie lift. ShowWise keeps track of who has been
+<strong>signed off</strong> on which skill, and when a sign-off needs renewing.</p>
+
+<h2>Your training</h2>
+<p>Open <strong>Training</strong> in the menu to see every skill you are signed off on, when each was signed off and by whom,
+and anything that <strong>needs renewing</strong> soon. Skills that are about to run out also show on your dashboard.</p>
+{{ go('training.my_training', 'Open my training', 'graduation-cap') }}
+
+<h2>Getting signed off</h2>
+<p>Each skill has one or more <strong>assessors</strong>: the people allowed to sign others off. Ask one of them.
+When they're happy, they sign you off in ShowWise and it appears on your training page straight away.
+A sign-off can also be revoked, with a reason, if needed.</p>
+
+<h2>Why was I blocked from a shift?</h2>
+<p>A shift's role, or a piece of equipment, can need a skill. If you're not signed off on it (or your sign-off has run out),
+ShowWise won't put you on that shift, and it will name the missing skill. An admin can override this with a reason, which is recorded.
+The same check runs when someone takes a shift through a swap.</p>
+<p>When you check out gear that needs a skill you don't have, you'll see a warning, but the scan still goes through.</p>
+
+<h2>Setting up skills</h2>
+<div class="hw-admin"><strong>For admins and assessors</strong>
+<ul>
+  <li><strong>Manage skills</strong> (admins): add a skill, say how many months a sign-off lasts (blank means it never runs out),
+      choose who can sign people off, and which roles or equipment need it. Archiving a skill keeps its history.</li>
+  <li><strong>Training matrix</strong> (admins and assessors): everyone against every skill in one grid, with a list of sign-offs running out soon.</li>
+</ul></div>

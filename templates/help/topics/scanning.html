@@ -1,0 +1,44 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Every piece of gear has a QR label. Scanning it with your phone records who took it, for which event, and when it came back,
+so nothing goes missing between the store room and the venue.</p>
+{{ go('unit_tracking.checkout_page', 'Open Scan gear out / in', 'qrcode') }}
+
+<h2>Checking gear out and in</h2>
+<ol>
+  <li>Open <strong>Scan gear out / in</strong> (on a phone it's in the bar at the bottom), or press it on the event page.</li>
+  <li>Choose the <strong>event</strong> the gear is for.</li>
+  <li>Make sure <span class="ui"><i class="fas fa-right-left"></i> Check out / in</span> is selected, and point the camera at the label.
+      It beeps and turns <strong>green</strong>: the item is on its way out.</li>
+  <li>When the item comes back, scan it again. It turns <strong>blue</strong>: it's back in.</li>
+</ol>
+<p>A handheld barcode scanner plugged into a computer works too: just scan.</p>
+
+<h3>Oops</h3>
+<ul>
+  <li>Scanned the wrong thing? Press <span class="ui">Undo</span>.</li>
+  <li>Something broken? Press <span class="ui">Report a problem</span>. See {{ see('fault-reports') }}.</li>
+</ul>
+
+<h3>Just looking</h3>
+<p>Choose <span class="ui"><i class="fas fa-magnifying-glass"></i> Just look it up</span> to see what an item is, where it is and its history,
+without checking it in or out.</p>
+
+<h2>Things counted in boxes</h2>
+<p>Some gear, like cables in a crate, isn't labelled one by one. Scan the label on the box and enter how many you're taking.</p>
+
+<h2>Warnings you might see</h2>
+<ul>
+  <li><strong>Not on the pick list</strong> or <strong>reserved for another event</strong>: the scan still works, but check you've got the right thing.
+      See {{ see('gear-reservations') }}.</li>
+  <li><strong>Out of use</strong>: the item has been reported faulty, so it won't check out. Leave it for the gear admins.</li>
+  <li><strong>In repair, retired, lost, or out on another event</strong>: ShowWise asks you to confirm before it checks the item out.</li>
+  <li><strong>Packed in a case</strong>: the item belongs in a road case. See {{ see('cases') }}.</li>
+  <li><strong>Needs training</strong>: you're not signed off on this gear yet. See {{ see('training') }}.</li>
+</ul>
+
+<h2>What's still out</h2>
+<p>Once you've chosen an event, the page lists what is still out for it, and anything still out from events that have already finished.
+When it says <em>Everything is back</em>, you're done.</p>
+
+<h2>No signal in the venue?</h2>
+<p>Keep scanning. Scans made offline are saved on your phone and sent when you're back online. Keep ShowWise open until they've gone.</p>

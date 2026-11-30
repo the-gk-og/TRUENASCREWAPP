@@ -1,0 +1,31 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Can't do a shift any more? Offer it up. Someone else takes it, an admin approves, and the shift moves to them.
+Until it's approved, it stays yours, so the show is never left without cover.</p>
+
+<h2>Offering your shift</h2>
+<ol>
+  <li>Open <strong>My schedule</strong>.</li>
+  <li>Next to the shift, press <span class="ui"><i class="fas fa-right-left"></i> Offer swap</span>.</li>
+  <li>Choose who can take it: <strong>Anyone who is free</strong>, or <strong>Only people I choose</strong>
+      (people with a clash at that time are marked).</li>
+  <li>Add a note if you like, and press <span class="ui">Offer shift</span>.</li>
+</ol>
+<p>The shift now shows <em>Offered for swap</em>. You can press <span class="ui">Cancel swap</span> any time before it's approved.</p>
+{{ go('crew.my_schedule', 'Open My schedule', 'user-clock') }}
+
+<h2>Taking someone else's shift</h2>
+<p>Shifts you can take appear at the top of My schedule under <strong>Shifts up for grabs</strong>.
+Press <span class="ui">Take this shift</span>. ShowWise checks you are free and don't have a clash.
+It then shows under <em>Shifts you've claimed</em> while it waits for an admin. You can <span class="ui">Withdraw</span> your claim until then.</p>
+
+<h2>Approving swaps</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<p>Swaps waiting for you are at the top of My schedule under <strong>Swaps to approve</strong>. Press <span class="ui">Approve</span> or <span class="ui">Reject</span>.</p>
+<ul>
+  <li>On approval the shift moves to the new person, and they get their own reminder before it starts.</li>
+  <li>If the new person now has a clash, or isn't signed off on a skill the shift needs, you are told why and can still <em>Approve anyway</em>.</li>
+  <li>If you reject, the shift stays with the person who offered it.</li>
+</ul></div>
+
+<h2>When offers end</h2>
+<p>An offer that nobody has taken, or that hasn't been approved, ends automatically when the shift starts.</p>

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ t.title }} - Help - ShowWise{% endblock %}
+
+{% block content %}
+{% include "help/_style.html" %}
+<div class="hw">
+    <div class="hw-crumbs"><a href="{{ url_for('help.index') }}"><i class="fas fa-circle-question"></i> Help</a> › {{ section }}</div>
+    <h1><i class="fas fa-{{ t.icon }}"></i> {{ t.title }}</h1>
+    <p class="hw-lead">{{ t.summary }}</p>
+
+    <article class="hw-body">
+        {% include "help/topics/" ~ t.slug ~ ".html" %}
+    </article>
+
+    <nav class="hw-pager" aria-label="More help">
+        {% if prev %}<a href="{{ url_for('help.topic', slug=prev.slug) }}"><small>‹ Previous</small>{{ prev.title }}</a>{% endif %}
+        {% if next %}<a class="next" href="{{ url_for('help.topic', slug=next.slug) }}"><small>Next ›</small>{{ next.title }}</a>{% endif %}
+    </nav>
+</div>
+{% endblock %}

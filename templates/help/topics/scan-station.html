@@ -1,0 +1,30 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>A scan station is a shared tablet or PC by the store-room door that can <strong>only</strong> check gear in and out.
+Nobody has to sign in to the full app on it: you identify yourself with your badge or a PIN, scan your gear, and walk away.</p>
+
+<h2>Using the station</h2>
+<ol>
+  <li><strong>Scan your badge</strong> to start, or tap <span class="ui">Use my name and PIN</span>.</li>
+  <li>Choose what you're doing: <span class="ui">Check out / in</span> or <span class="ui">Just look it up</span>, and the event.</li>
+  <li>Scan your gear, the same as on your phone. See {{ see('scanning') }}.</li>
+  <li>Walk away when you're done. The station signs you out after a short time with nothing scanned
+      (press <span class="ui">I'm still here</span> if it's about to).</li>
+</ol>
+<p>Scans at the station work exactly like scans on your phone: they're recorded against your name, with the same warnings and the same Undo.</p>
+
+<h2>Getting your badge</h2>
+<p>Go to <strong>Settings › Scan badge</strong>. Show the QR code on your phone at the station, or print it.
+You can also set a <strong>PIN</strong> of 4 to 8 digits to use with your name instead.
+If you lose your badge, press <span class="ui">Make a new badge</span>; the old one stops working.</p>
+{{ go('scan_station.badge_page', 'Open my scan badge', 'id-badge') }}
+
+<h2>Setting up a station</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<ol>
+  <li>In the Admin console, open <strong>Scan stations</strong> and press <span class="ui">Add a station</span>.
+      Choose how long it waits before signing someone out.</li>
+  <li>You get a one-time <strong>pairing code</strong>. It works once and runs out after 30 minutes.</li>
+  <li>On the tablet or PC, go to <code>/station/pair</code> on your ShowWise address and enter the code.</li>
+</ol>
+<p>Opening the station signs that device out of the normal app, so nobody's account is left open on a shared screen.
+If a device is lost, <strong>revoke</strong> the station and it's cut off straight away.</p></div>

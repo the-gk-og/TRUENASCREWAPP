@@ -1,0 +1,28 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Putting gear on an event's <strong>pick list</strong> reserves it for that event. If the same gear is needed at two events
+at the same time and there isn't enough, ShowWise warns you before the night, not on it.</p>
+
+<h2>How gear gets reserved</h2>
+<ul>
+  <li>A pick list line linked to a type of equipment (say, 4 × radio mic) holds that many for the event's dates.</li>
+  <li>Choosing a <strong>specific item</strong> on a line (say, radio mic #3) reserves that exact item.</li>
+  <li>Gear that is checked out counts too. Gear that never came back from a finished event stays held until it's scanned back in.</li>
+</ul>
+{{ go('picklist.picklist', 'Open pick lists', 'list-check') }}
+
+<h2>Holding gear for other dates</h2>
+<p>Need to collect gear a day early for prep, or keep it until the day after? On the pick list, press the
+<span class="ui"><i class="far fa-calendar"></i> Held for the event's dates</span> button under the line and set <strong>From</strong> and <strong>Until</strong>.
+Leave either blank to use the event's own start or end.</p>
+
+<h2>Double-booking warnings</h2>
+<p>When there's a clash you'll see:</p>
+<ul>
+  <li>a <strong>“gear clashes with other events”</strong> box on the event page and on the pick list,</li>
+  <li>a warning under each pick list line that's short, saying how many you need, how many are free, and which other event has them,</li>
+  <li>warnings for specific items that are also reserved elsewhere, out of use, away for repair or still out on another event.</li>
+</ul>
+<p>Warnings never stop you. They tell you to talk to whoever is running the other event, hire extra, or change the pick list.</p>
+
+<h2>Where is this item booked?</h2>
+<p>On an equipment page, the <strong>Booked on</strong> section lists every upcoming event that has that gear on its pick list.</p>

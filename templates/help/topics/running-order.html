@@ -1,0 +1,51 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>The running order is the bill for the show: the <strong>acts</strong> in order (a band, a speech, a changeover, the interval),
+and the <strong>songs</strong> each act will do. ShowWise works out when each act starts from the lengths,
+and on the night it keeps a live clock so everyone can see whether the show is running on time.</p>
+
+<h2>Reading the running order</h2>
+<p>Open the <strong>Running order</strong> tab on an event. Each act shows its planned start time and length, and you can open it to see:</p>
+<ul>
+  <li>its <strong>songs</strong>, each with a length,</li>
+  <li><strong>Performers</strong>: who is on stage (for example the students or band members),</li>
+  <li><strong>Equipment needed</strong>: what has to be set for that act, such as extra mics, a keyboard or a drum kit,</li>
+  <li>any notes.</li>
+</ul>
+<p>The total running time shows next to <strong>Starts at</strong> at the top. Rows without a length don't take any time,
+so you will see a reminder to add lengths if some are missing.</p>
+
+<h2>Building it</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<ol>
+  <li>Set <strong>Starts at</strong> to when the first act goes on.</li>
+  <li>Type the first act in the box at the bottom, with a <strong>Length</strong> (like “40 min”, “1h 15” or “3:45”)
+      and a <strong>Type</strong> (Band, Act, Headliner, Support, Changeover, Interval, Speech or your own). Press Enter.</li>
+  <li>Type its songs in the box under the act. Each song can have its own length.</li>
+  <li>Use the <i class="fas fa-pen"></i> button on an act to add its performers, equipment needed and notes.</li>
+  <li>Drag the handles (or use the arrows) to change the order. Songs can be dragged from one act to another.</li>
+</ol>
+<p>If an act has no length of its own, its length is its songs added up. If the songs add up to more than the act's length, you'll get a warning.</p></div>
+
+<h3>Pasting from Word, Excel or Google Docs</h3>
+<p>Press <span class="ui">Paste a list</span>, copy the running order table from your document and paste it in.
+Columns like <em>Act</em>, <em>Name</em>, <em>Timing</em>, <em>Performers</em> or <em>Students</em>, and <em>Equipment</em>
+are picked up from the headings, and songs listed under an act's name become its songs.</p>
+<p>Or type it yourself: one act per line as <code>Act | Length | Type | Notes</code>, with its songs underneath starting with “-”:</p>
+<pre>The Openers | 30 min | Band
+- First song | 3:45
+- Second song | 4:10
+Changeover | 15 min | Changeover
+Interval | 20 min | Interval</pre>
+<p>For a whole file, see {{ see('importing') }}.</p>
+
+<h2>On the night: the live clock</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<ul>
+  <li>Press <span class="ui"><i class="fas fa-play"></i> Start the show</span> when the first act goes on.
+      After that the button moves on to the next act or song each time you press it.
+      You can also start any act or song directly with its own play button.</li>
+  <li>Press <span class="ui">End</span> when the show is over.</li>
+  <li><span class="ui">Clear times</span> wipes the actual times (for example after a rehearsal). The running order itself stays.</li>
+</ul></div>
+<p>While the show is on, everyone with the page open sees what's on now, how long it has been going,
+and whether the show is running early or late (for example “running 4 min late”) compared with the plan.</p>

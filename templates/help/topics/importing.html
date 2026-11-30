@@ -1,0 +1,39 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>If you already have a schedule or running order in a spreadsheet or a Word document, you don't need to type it again.
+ShowWise can read <strong>Excel (.xlsx)</strong>, <strong>CSV</strong> files and <strong>tables in Word documents (.docx)</strong>.</p>
+<div class="hw-admin"><strong>For admins</strong><p>Importing changes the event, so only admins can do it. Anyone can download the templates and export.</p></div>
+
+<h2>Importing a file</h2>
+<ol>
+  <li>Open the event and go to the <strong>Schedule</strong> or <strong>Running order</strong> tab.</li>
+  <li>Press <span class="ui"><i class="fas fa-file-import"></i> Import spreadsheet</span> and pick your file.
+      Or drag the file from your computer and drop it on the Schedule or Running order card.</li>
+</ol>
+<p>The rows are <strong>added</strong> to what's already there.</p>
+
+<h3>Replacing everything</h3>
+<p>To swap the whole schedule or running order for the contents of a file, use the
+<span class="ui"><i class="fas fa-ellipsis-h"></i></span> <strong>Import / export</strong> button at the top of the event page.
+Its import lets you choose <em>Add to what's here</em> or <em>Replace all</em>.</p>
+
+<h2>Your own column headings work</h2>
+<p>You don't have to rename your columns. ShowWise looks at the headings and works out what each column is. For example:</p>
+<div class="hw-table-wrap"><table>
+  <tr><th>For</th><th>Headings it understands, for example</th></tr>
+  <tr><td>Schedule</td><td>Time, Song, Musicians/Crew, Title, Description</td></tr>
+  <tr><td>Running order</td><td>Act, Band, Name, Timing, Length, Type, Students, Performers, Equipment, Notes</td></tr>
+</table></div>
+<p>In a running order, songs listed under an act's name become that act's songs. Performers and equipment go into the act's
+<em>Performers</em> and <em>Equipment needed</em>.</p>
+
+<h2>If something is wrong</h2>
+<p>An import is <strong>all or nothing</strong>. If any row has a problem, nothing is changed and you get a list of every problem
+with its row number, so you can fix the file and try again. Rows marked “(example)” are ignored.</p>
+
+<h2>Templates and export</h2>
+<p>From <span class="ui"><i class="fas fa-ellipsis-h"></i> Import / export</span> you can:</p>
+<ul>
+  <li>download a <strong>blank template</strong> in Excel or CSV, with the right columns and example rows,</li>
+  <li><strong>export what's on the event now</strong> in the same layout, edit it in Excel, and import it back with <em>Replace</em>.</li>
+</ul>
+<div class="hw-tip"><strong>Tip</strong><p>Replacing can't be undone. If you're unsure, export first so you have a copy.</p></div>

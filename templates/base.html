@@ -95,6 +95,7 @@
                 {{ nav('crew.dashboard', 'house', 'Dashboard') }}
                 {{ nav('todos.todos', 'square-check', 'To-do list') }}
                 {{ nav('training.my_training', 'graduation-cap', 'Training', ['training.my_training', 'training.person_training', 'training.matrix', 'training.manage']) }}
+                {{ nav('help.index', 'circle-question', 'Help', ['help.index', 'help.topic']) }}
             </div>
             <div class="nav-section">
                 <div class="nav-section-title">Schedule</div>
@@ -158,6 +159,7 @@
                     <a href="{{ url_for('profile.change_password') }}" role="menuitem"><i class="fas fa-key"></i> Change password</a>
                     {% else %}
                     <a href="{{ url_for('profile.settings_page') }}" role="menuitem"><i class="fas fa-gear"></i> Settings</a>
+                    <a href="{{ url_for('help.index') }}" role="menuitem"><i class="fas fa-circle-question"></i> Help</a>
                     {% endif %}
                     <button type="button" class="theme-toggle" id="themeToggle" onclick="toggleTheme()" role="menuitem">
                         <i class="fas fa-moon icon-moon"></i><i class="fas fa-sun icon-sun"></i> <span id="themeToggleText">Dark mode</span>

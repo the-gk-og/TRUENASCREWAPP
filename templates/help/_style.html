@@ -1,0 +1,55 @@
+<style>
+    /* Help wiki: readable text column, base.html theme variables so dark mode and colour-vision modes work. */
+    .hw { max-width: 820px; margin: 0 auto; padding-bottom: 4rem; }
+    .hw * { box-sizing: border-box; }
+    .hw-crumbs { font-size: .85rem; color: var(--text-secondary); margin-bottom: .4rem; }
+    .hw-crumbs a { color: var(--primary); text-decoration: none; }
+    .hw h1 { margin: 0; font-size: 1.6rem; font-weight: 700; color: var(--text-primary); display: flex; gap: .6rem; align-items: center; }
+    .hw h1 i { color: var(--primary); }
+    .hw-lead { margin: .4rem 0 1.25rem; font-size: 1rem; color: var(--text-secondary); }
+
+    .hw-search { width: 100%; margin: 0 0 1.25rem; }
+    .hw-section { margin: 0 0 1.5rem; }
+    .hw-section > h2 { margin: 0 0 .6rem; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+    .hw-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+    .hw-card { display: flex; gap: .75rem; align-items: flex-start; padding: .85rem 1rem; min-height: 48px;
+               background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-sm);
+               color: var(--text-primary); text-decoration: none; }
+    .hw-card:hover, .hw-card:focus-visible { border-color: var(--primary); }
+    .hw-card i { color: var(--primary); width: 1.25rem; text-align: center; margin-top: .15rem; flex-shrink: 0; }
+    .hw-card strong { display: block; font-size: .95rem; }
+    .hw-card small { display: block; margin-top: .15rem; font-size: .83rem; color: var(--text-secondary); line-height: 1.4; }
+    .hw-none { padding: 1rem; border: 1px dashed var(--border); border-radius: 8px; color: var(--text-muted); text-align: center; }
+
+    /* Article */
+    .hw-body { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-sm);
+               padding: 1.25rem 1.4rem; color: var(--text-primary); line-height: 1.6; font-size: .95rem; }
+    .hw-body h2 { margin: 1.6rem 0 .5rem; font-size: 1.15rem; font-weight: 700; }
+    .hw-body h2:first-child { margin-top: 0; }
+    .hw-body h3 { margin: 1.2rem 0 .4rem; font-size: 1rem; font-weight: 700; }
+    .hw-body p { margin: 0 0 .75rem; }
+    .hw-body ul, .hw-body ol { margin: 0 0 .9rem; padding-left: 1.4rem; }
+    .hw-body li { margin: .25rem 0; }
+    .hw-body a { color: var(--primary); }
+    .hw-body kbd, .hw-body .ui { display: inline-block; padding: 0 .4rem; border: 1px solid var(--border); border-radius: 4px;
+                                 background: var(--bg-nav-hover); font: inherit; font-size: .88em; font-weight: 600; white-space: nowrap; }
+    .hw-body code { font-size: .88em; padding: 0 .25rem; border-radius: 4px; background: var(--bg-nav-hover); }
+    .hw-body pre { margin: 0 0 .9rem; padding: .75rem 1rem; overflow-x: auto; border-radius: 6px; background: var(--bg-nav-hover); font-size: .85rem; line-height: 1.5; }
+    .hw-body table { width: 100%; border-collapse: collapse; margin: 0 0 .9rem; font-size: .9rem; }
+    .hw-body th, .hw-body td { padding: .45rem .6rem; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .hw-body th { background: var(--bg-nav-hover); }
+    .hw-table-wrap { overflow-x: auto; }
+    .hw-tip, .hw-admin { margin: 0 0 .9rem; padding: .7rem .9rem; border-radius: 6px; border-left: 4px solid var(--primary); background: var(--bg-nav-active); }
+    .hw-admin { border-left-color: var(--warning, #b7791f); background: var(--bg-nav-hover); }
+    .hw-tip > :last-child, .hw-admin > :last-child { margin-bottom: 0; }
+    .hw-tip > strong:first-child, .hw-admin > strong:first-child { display: block; margin-bottom: .2rem; }
+    .hw-go { display: inline-flex; margin: .25rem 0 .9rem; }
+
+    .hw-pager { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1rem; flex-wrap: wrap; }
+    .hw-pager a { flex: 1 1 220px; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card);
+                  color: var(--text-primary); text-decoration: none; }
+    .hw-pager a:hover { border-color: var(--primary); }
+    .hw-pager small { display: block; font-size: .78rem; color: var(--text-muted); }
+    .hw-pager .next { text-align: right; }
+    @media (max-width: 600px) { .hw-body { padding: 1rem; } }
+</style>

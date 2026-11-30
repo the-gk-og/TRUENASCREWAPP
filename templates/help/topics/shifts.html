@@ -1,0 +1,31 @@
+{% from "help/_macros.html" import see, go with context %}
+<h2>Being put on a shift</h2>
+<p>An admin puts you on an event with a shift: a start and end time, and sometimes a role (like <em>Sound</em> or <em>Lighting</em>)
+and notes. You'll get an email, and a notification if you've turned them on (see {{ see('notifications') }}).</p>
+
+<h2>Answering</h2>
+<p>New shifts show as <em>Awaiting your response</em>. Open <strong>My schedule</strong> or the event page and press:</p>
+<ul>
+  <li><span class="ui">Accept</span> if you can do it, or</li>
+  <li><span class="ui">Can't make it</span> if you can't. You can give a reason. The admins are emailed so they can find cover.</li>
+</ul>
+<p>Changed your mind? You can switch your answer any time before the shift ends.
+If you've already accepted and now can't do it, it's better to offer it as a swap: see {{ see('shift-swaps') }}.</p>
+{{ go('crew.my_schedule', 'Open My schedule', 'user-clock') }}
+
+<h2>My schedule</h2>
+<p><strong>My schedule</strong> lists all your shifts and the events you're on, day by day, with <em>Upcoming</em> and <em>Past</em> tabs.
+To see them in your phone's calendar too, see {{ see('calendar-feeds') }}.</p>
+
+<h2>Reminders</h2>
+<p>You get one reminder in the 24 hours before each shift starts, by email and (if turned on) as a notification.</p>
+
+<h2>Putting people on shifts</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<ul>
+  <li>On the event's <strong>Team</strong> tab use <span class="ui">Add person</span>, <span class="ui">Bulk add shifts</span> or <span class="ui">Add all crew</span>.
+      The <i class="fas fa-plus"></i> Shift button next to a person gives them another shift.</li>
+  <li>The <strong>Roster</strong> page shows everyone's shifts across many events in one grid.</li>
+  <li>ShowWise warns you if the person has said they're unavailable, already has a shift at that time, or isn't signed off on a
+      skill the shift needs (see {{ see('training') }}). You can still go ahead after checking.</li>
+</ul></div>

@@ -1,0 +1,31 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>A road case (or kit) is a box with its own QR label that holds a set of items, like a mic kit or a DI box case.
+Scanning the case moves the case and everything in it together, so you don't have to scan twenty things one by one.</p>
+
+<h2>Packing a case</h2>
+<ol>
+  <li>Scan the case's label (or open it from the equipment page) to open the case page.</li>
+  <li>Scan the label on each item as it goes in. It's added to the case's contents.</li>
+  <li>To take something out of the case for good, remove it on the case page.</li>
+</ol>
+<p>An item can only be in one case at a time. Scanning it into a different case moves it.</p>
+
+<h2>Taking a case out</h2>
+<p>On <strong>Scan gear out / in</strong>, scan the case. The case and everything packed in it are checked out together.
+When it comes back, scan the case again and everything is checked back in.</p>
+
+<h3>Something's missing</h3>
+<p>After you scan a case, its contents are listed. If an item isn't actually in there, press <span class="ui">Missing</span> next to it.
+That item stays behind (it isn't checked out with the case) and is flagged as missing, with who noticed and on which event.
+When it turns up, mark it <span class="ui">found</span> on the case page or scan it back into the case. <span class="ui">Undo</span> reverses a mistake.</p>
+
+<h3>Scanning a single item that lives in a case</h3>
+<p>You'll get a warning that it's packed in a case, so you know to put it back.</p>
+
+<h2>The contents label</h2>
+<p>On the case page, <span class="ui">Print contents label</span> makes a label with the case's QR code and a list of what should be inside.
+Stick it on the lid.</p>
+
+<div class="hw-admin"><strong>For admins</strong>
+<p>To make a case, add (or edit) an equipment type and tick <strong>road case</strong>. Each item of that type is then a case with its own label.
+A case can be taken out of use, serviced and tracked like any other item.</p></div>

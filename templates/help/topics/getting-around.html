@@ -1,0 +1,33 @@
+{% from "help/_macros.html" import see, go with context %}
+<h2>Your dashboard</h2>
+<p>When you sign in you land on the <strong>Dashboard</strong>. It shows what matters to you today: your next shifts,
+anything waiting for your answer, training that needs renewing, and gear that needs attention.</p>
+{{ go('crew.dashboard', 'Open the dashboard', 'house') }}
+
+<h2>The menu</h2>
+<p>On a computer the menu is down the left side. On a phone, tap <span class="ui"><i class="fas fa-bars"></i> More</span> in the bar at the bottom (or the <i class="fas fa-bars"></i> button at the top) to open it.
+It is split into groups:</p>
+<ul>
+  <li><strong>Schedule</strong>: the calendar, all events, and <em>My schedule</em> (just your shifts).</li>
+  <li><strong>Gear</strong>: equipment, pick lists, scanning gear out and in, hired gear and consumables.</li>
+  <li><strong>Plans</strong>: stage plans.</li>
+  <li><strong>Admin</strong>: only shown to admins.</li>
+</ul>
+<p>On a phone there is also a bar along the bottom with the three things you need most on the night:
+<span class="ui">Today</span>, <span class="ui">Scan gear</span> and <span class="ui">Pick list</span>, plus <span class="ui">More</span> for the full menu.</p>
+<p>Can't find something? <strong>Help</strong> (this wiki) is in the menu and under your name in the top corner.</p>
+
+<h2>Your settings</h2>
+<p>Tap your name in the top corner and choose <span class="ui">Settings</span>. That's where you change your password,
+switch on dark mode or a colour-vision mode, turn on notifications for this device, get your calendar link and your scan badge.</p>
+{{ go('profile.settings_page', 'Open settings', 'gear') }}
+
+<h2>No signal?</h2>
+<p>ShowWise still opens without a connection. If you scan gear while offline, the scans are saved on your phone and sent
+as soon as you are back online, from any page. Keep the app open until they've gone.</p>
+
+<h2>Who can do what</h2>
+<p>Most of ShowWise is open to every crew member: you can see events, join them, scan gear and use consumables.
+Some things are for <strong>admins</strong> only, such as putting people on shifts, editing an event's schedule and running order,
+approving shift swaps and managing equipment. These help pages point out the admin-only parts with a box like this:</p>
+<div class="hw-admin"><strong>For admins</strong><p>Admin-only steps look like this.</p></div>

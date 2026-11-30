@@ -1,0 +1,43 @@
+{% from "help/_macros.html" import see, go with context %}
+<h2>Finding an event</h2>
+<p>Open <strong>Events</strong> for a list, or <strong>Calendar</strong> to see them by month. Tap an event to open its page.</p>
+{{ go('events.events_list', 'Open events', 'ticket') }}
+
+<h2>Making an event</h2>
+<ol>
+  <li>On the calendar, press <span class="ui">New event</span>.</li>
+  <li>Give it a <strong>title</strong>, when it <strong>starts</strong> and <strong>ends</strong> (or tick <em>All-day event</em>), and where it is.</li>
+  <li>Under <strong>More times</strong> you can add extra labelled times, like <em>Bump-in</em>, <em>Show 1</em>, <em>Show 2</em>.
+      Each one shows on the calendar as “Event - Label”, and the backstage display counts down to them.</li>
+  <li>Add a description if you like. It can use simple formatting such as <code>**bold**</code> and lists.</li>
+</ol>
+<div class="hw-admin"><strong>For admins</strong>
+<p>Admins can also make an event <strong>repeat</strong> (every so many days, weeks or months, ending after a number of events or on a date).
+When you edit one event in a series you can change <em>this event only</em> or <em>this and following events</em>.
+<span class="ui">Duplicate</span> copies an event, including its schedule and running order, to a new date.</p></div>
+
+<h2>The event page</h2>
+<p>An event page has tabs, so a big show stays readable:</p>
+<ul>
+  <li><strong>Overview</strong>: your own shifts, an “at a glance” summary, gear and plans, and backstage calls.</li>
+  <li><strong>Team</strong>: who is on the crew and their shifts. See {{ see('shifts') }}.</li>
+  <li><strong>Tasks</strong>: a checklist for the event. Tick things off as they're done.</li>
+  <li><strong>Schedule</strong>: the timeline for the day. See {{ see('schedule') }}.</li>
+  <li><strong>Running order</strong>: the acts and songs. See {{ see('running-order') }}.</li>
+  <li><strong>Notes</strong>: anything the team should know. Anyone can add a note.</li>
+</ul>
+<p>The page remembers which tab you were on, so it comes back to the same place after a change.</p>
+
+<h2>Joining or leaving</h2>
+<p>If you're not on an event yet, press <span class="ui">Join this event</span> on the Overview tab.
+If you can no longer do it, press <span class="ui">Leave this event</span> under your shifts.</p>
+
+<h2>Tasks</h2>
+<p>The person who made the event and admins can add tasks: type one in the box and press Enter.
+A task can also be tied to someone's shift with the <i class="fas fa-list-check"></i> button next to it,
+and it then shows on that person's <strong>To-do list</strong>.</p>
+
+<h2>Gear for the event</h2>
+<p>The <strong>Gear and plans</strong> card on the Overview tab links to the event's pick list, the scan page, stage plans and hired gear.
+If any gear on the pick list is also needed somewhere else at the same time, a warning appears here.
+See {{ see('gear-reservations') }}.</p>

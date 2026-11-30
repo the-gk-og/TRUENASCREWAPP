@@ -1,0 +1,29 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Consumables are things counted by quantity rather than as separate items: gaffer tape, batteries, gels, lamps, cable ties.
+ShowWise keeps a running count, so you know when to buy more before you run out.</p>
+{{ go('consumables.consumables_list', 'Open consumables', 'boxes-stacked') }}
+
+<h2>Taking some or putting some back</h2>
+<ol>
+  <li>Open <strong>Consumables</strong> in the menu and tap the item, or scan the QR label on its shelf.</li>
+  <li>Set how many with <span class="ui">−</span> and <span class="ui">+</span>.</li>
+  <li>Pick the <strong>event</strong> it's for, if any, and add a note if you like (“marking out the stage”).</li>
+  <li>Press <span class="ui"><i class="fas fa-minus"></i> Use</span> when you take some, or <span class="ui"><i class="fas fa-plus"></i> Restock</span> when you put some back or new stock arrives.</li>
+</ol>
+<p>Every change is listed in the item's history. Pressed the wrong button? You can undo your own last change for a few minutes afterwards.</p>
+
+<h2>Running low</h2>
+<p>Each item can have a <strong>low-stock level</strong>. When stock drops to it, the item is marked <em>Low</em>, the gear admins are told,
+and it goes on the <strong>shopping list</strong>, with how many you usually buy and where from.</p>
+{{ go('consumables.shopping_list', 'See the shopping list', 'cart-shopping') }}
+
+<h2>Event usage</h2>
+<p>Everything used against an event is added up, so you can see what a show actually used.</p>
+
+<div class="hw-admin"><strong>For admins</strong>
+<ul>
+  <li>Add an item with its name, category, what it's counted in (rolls, packs, each), how many are in stock, the low-stock level,
+      how many you usually buy, where it lives and the supplier.</li>
+  <li>After a stocktake, use <strong>count</strong> to set the real quantity.</li>
+  <li>Print shelf labels with QR codes so crew can scan straight to an item.</li>
+</ul></div>
