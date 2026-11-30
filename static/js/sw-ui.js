@@ -254,7 +254,8 @@
   /**
    * SW.form({
    *   title, fields: [{name,label,type,required,options,placeholder,hint,half,show,rows,
-   *                    suggestions, allDayToggle, min, max, value}],
+   *                    suggestions, allDayToggle, min, max, value,
+   *                    onChange(value, setValue)}],   // setValue(name, value) fills another field
    *   values, submitText, danger, wide,
    *   onSubmit: async (values) => result    // throw Error to show it in the dialog
    * }) -> Promise<result | null>
@@ -389,6 +390,7 @@
         if (f.type !== 'checkbox') wrap.appendChild(input);
         if (f.hint) wrap.appendChild(el('div', 'sw-hint', SW.esc(f.hint)));
         nodes[f.name] = { f, wrap, input };
+        if (f.onChange) input.addEventListener('change', () => f.onChange(input.value, setValue));
 
         if (f.half) {
           if (!row || row.children.length >= 2) { row = el('div', 'sw-row'); form.appendChild(row); }
@@ -396,6 +398,15 @@
         } else { row = null; form.appendChild(wrap); }
         if (f.type === 'markdown') SW.mdEditor(input);
       });
+
+      // lets a field's onChange fill in other fields: setValue(name, value)
+      const setValue = (name, value) => {
+        const n = nodes[name];
+        if (!n) return;
+        if (n.f.type === 'checkbox') n.input.checked = !!value;
+        else n.input.value = value == null ? '' : value;
+        n.input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
 
       const read = () => {
         const out = {};
@@ -483,12 +494,58 @@
   ];
 
   /** Create (no `event`) or edit an event.  Resolves with the API response or null. */
-  SW.eventForm = function ({ event, defaults, canRecur }) {
+  SW.eventForm = async function ({ event, defaults, canRecur, templateId }) {
     const edit = !!event;
     const d = Object.assign({ all_day: false }, defaults || {}, event || {});
     if (!d.event_date) d.event_date = SW.toInput(new Date(Date.now() - (Date.now() % 900000) + 900000));
     if (!d.event_end_date) d.event_end_date = d.all_day ? d.event_date : SW.addHours(d.event_date, 3);
-    const fields = [
+    // Admins creating an event can start from a saved template (see /event-templates).
+    let templates = [];
+    if (!edit && canRecur) {
+      try { templates = (await SW.api('GET', '/api/event-templates')).templates || []; } catch (e) { templates = []; }
+    }
+    const fields = [];
+    if (templates.length) {
+      const byId = {};
+      templates.forEach((t) => { byId[t.id] = t; });
+      const describe = (t) => t ? 'Adds: ' + t.part_labels.join(', ') + '. Times move to the new start.' : '';
+      const fillFrom = (id, set) => {
+        const t = byId[id];
+        const hint = form && form.querySelector('[name="template_id"]').closest('.sw-field').querySelector('.sw-hint');
+        if (hint) hint.textContent = describe(t) || 'Pick a saved template to copy its parts into this event.';
+        if (!t) return;
+        const box = (name) => form && form.querySelector(`[name="${name}"]`);
+        const title = box('title');
+        if (title && !title.value) set('title', t.title || t.name);
+        const det = t.details;
+        if (!det) return;
+        if (box('location') && !box('location').value) set('location', det.location);
+        if (box('description') && !box('description').value) set('description', det.description);
+        set('all_day', det.all_day);
+        const start = box('event_date') && box('event_date').value;
+        if (start && det.length && !det.all_day) {
+          const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(start);
+          if (m) set('event_end_date', SW.toInput(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5] + det.length)));
+        }
+      };
+      let form = null;
+      const topForm = () => [...document.querySelectorAll('.sw-overlay .sw-form')].pop();
+      fields.push({
+        name: 'template_id', label: 'Start from a template', type: 'select',
+        options: [{ value: '', label: 'Blank event' }].concat(templates.map((t) => ({ value: String(t.id), label: t.name }))),
+        hint: 'Pick a saved template to copy its parts into this event.',
+        onChange: (v, set) => { form = topForm(); fillFrom(v, set); },
+      });
+      if (templateId) {
+        d.template_id = String(templateId);
+        setTimeout(() => {
+          const f = topForm();
+          const sel = f && f.querySelector('[name="template_id"]');
+          if (sel) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }, 0);
+      }
+    }
+    fields.push(
       { name: 'title', label: 'Title', required: true, maxLength: 200, placeholder: 'e.g. Opening Night' },
       { name: 'all_day', label: 'All-day event', type: 'checkbox' },
       { name: 'event_date', label: 'Starts', type: 'datetime', allDayToggle: 'all_day', required: true, half: true, defaultTime: '09:00' },
@@ -497,7 +554,7 @@
       { name: 'times', label: 'More times', type: 'times', defaultStart: d.event_end_date || d.event_date,
         hint: 'Optional. Starts / Ends above is the event’s first time. Add more labeled times here, like Bump-in, Show 1, Show 2. Each shows up as “Event - Label”.' },
       { name: 'description', label: 'Description', type: 'markdown', rows: 7 },
-    ];
+    );
     if (edit && d.is_recurring) {
       fields.push({
         name: 'scope', label: 'Apply changes to', type: 'select', options: [
@@ -529,6 +586,7 @@
           event_end_date: v.event_end_date, location: v.location, description: v.description,
           times: v.times || [],
         };
+        if (v.template_id) payload.template_id = Number(v.template_id);
         if (edit) {
           payload.scope = v.scope || 'this';
           return SW.api('PUT', `/events/${event.id}/edit`, payload);

@@ -31,7 +31,7 @@ from sqlalchemy import or_
 from extensions import db
 from models import (
     Event, CrewAssignment, EventSchedule, EventNote, EventTime, CrewRunItem, CastRunItem,
-    Shift, ShiftAssignment, User, HiredEquipment,
+    Shift, ShiftAssignment, User, HiredEquipment, EventTemplate,
 )
 from decorators import crew_required
 from services.markdown_service import render_markdown
@@ -41,6 +41,7 @@ from services.user_names import name_for
 from services.event_times import times_json, times_for
 from services.report_service import run_start_for
 from services import running_order
+from services.event_templates import copy_event_parts, apply as apply_template, load as load_template
 from services.notification_service import (
     send_discord_event_announcement, schedule_event_notifications,
 )
@@ -426,6 +427,8 @@ def event_detail(id):
         can_tasks=can_edit_event(event),
         hired=HiredEquipment.query.filter_by(event_id=id).all(),
         gear=_gear_warnings(event),
+        open_shifts=[s for s in sorted(event.shifts, key=lambda s: (s.shift_date, s.id))
+                     if s.is_open and not s.assignments],
         assignable=assignable, can_manage=manager, can_edit=can_edit_event(event),
         series_count=len(series_members(event, 'all')),
         is_series=is_series(event), end=event_end(event), fmt_range=fmt_range,
@@ -464,6 +467,20 @@ def add_event():
     data = body()
     fields = _read_event_fields(data)
     times = _read_times(data)
+    template = None
+    if data.get('template_id'):
+        if not is_manager():
+            raise ApiError('Only admins can start an event from a template', 403)
+        tpl = db.session.get(EventTemplate, data['template_id']) if str(data['template_id']).isdigit() else None
+        if not tpl:
+            raise ApiError('That template no longer exists', 404)
+        template = load_template(tpl)
+        details = template.get('details') or {}
+        fields['description'] = fields['description'] or details.get('description') or ''
+        fields['location'] = fields['location'] or details.get('location') or ''
+        fields['cast_description'] = details.get('cast_description') or None
+        if times:                     # labeled times typed in the form win over the template's
+            template.pop('times', None)
     rec = data.get('recurrence') or {}
     pattern = rec.get('pattern') or data.get('recurrence_pattern')   # legacy key
     if pattern:
@@ -492,6 +509,9 @@ def add_event():
         if times:
             _apply_times(event, times)
         created = build_series(event) if pattern else 0
+        if template:
+            for m in series_members(event, 'all'):
+                apply_template(template, m, current_user.username)
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
@@ -605,13 +625,7 @@ def duplicate_event(id):
     )
     db.session.add(copy)
     db.session.flush()
-    for s in EventSchedule.query.filter_by(event_id=src.id).all():
-        db.session.add(EventSchedule(event_id=copy.id, title=s.title, description=s.description,
-                                     scheduled_time=s.scheduled_time + delta))
-    for t in times_for(src):
-        db.session.add(EventTime(event_id=copy.id, label=t.label,
-                                 start_time=t.start_time + delta, end_time=t.end_time + delta))
-    running_order.copy_to(src.id, copy.id)
+    copy_event_parts(src, copy, ('schedule', 'running_order'), current_user.username)
     db.session.commit()
     return jsonify({'success': True, 'id': copy.id})
 

@@ -933,6 +933,23 @@ class EventTask(db.Model):
     assignee = db.relationship('User', foreign_keys=[assigned_user_id], backref='assigned_event_tasks')
 
 
+class EventTemplate(db.Model):
+    """A reusable starting point for an event ("School concert", "Battle of the Bands").
+
+    ``data`` is a JSON snapshot made by services/event_templates.py: the parts that were kept
+    (details, schedule, running order, shifts, pick list, tasks), with every time stored as
+    minutes from the event's start so it can be laid onto any new date.
+    """
+    __tablename__ = 'event_template'
+    id              = db.Column(db.Integer, primary_key=True)
+    name            = db.Column(db.String(120), nullable=False)
+    data            = db.Column(db.Text, nullable=False, default='{}')
+    source_event_id = db.Column(db.Integer, nullable=True)      # where it was saved from (may be gone)
+    created_by      = db.Column(db.String(80))
+    created_at      = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at      = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class BackstageCall(db.Model):
     """One call given from the stage manager's call desk ("Half", "Beginners", custom text...).
 

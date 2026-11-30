@@ -252,5 +252,6 @@
     dropShift(e.dataTransfer.getData('text/plain'), c);
   });
 
-  go(todayIso());
+  // ?start=YYYY-MM-DD opens that week (the event page links here for roles still to fill)
+  go((/^\d{4}-\d{2}-\d{2}$/.exec(new URLSearchParams(location.search).get('start') || '') || [todayIso()])[0]);
 })();

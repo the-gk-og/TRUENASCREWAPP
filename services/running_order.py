@@ -257,19 +257,33 @@ def apply_tree(event_id: int, order: list) -> None:
     renumber(event_id)
 
 
-def copy_to(src_event_id: int, dst_event_id: int) -> None:
-    """Copy a running order to another event (planned parts only, not the actual times)."""
-    for act, songs in tree(src_event_id):
-        new = CrewRunItem(event_id=dst_event_id, order_number=act.order_number, title=act.title,
-                          description=act.description, duration=act.duration, kind=act.kind, notes=act.notes,
-                          performers=act.performers, equipment=act.equipment)
+_PLANNED = ('order_number', 'title', 'description', 'duration', 'kind', 'notes', 'performers', 'equipment')
+
+
+def snapshot(event_id: int) -> list[dict]:
+    """The planned parts of a running order as plain data: [{act fields..., 'songs': [...]}]."""
+    return [{**{k: getattr(act, k) for k in _PLANNED},
+             'songs': [{k: getattr(s, k) for k in _PLANNED} for s in songs]}
+            for act, songs in tree(event_id)]
+
+
+def restore(acts: list[dict], event_id: int) -> None:
+    """Add a snapshot()'s acts and songs to an event's running order."""
+    def row(d, parent_id=None):
+        return CrewRunItem(event_id=event_id, parent_id=parent_id,
+                           **{k: d.get(k) for k in _PLANNED if k != 'order_number'},
+                           order_number=d.get('order_number') or 0)
+    for a in acts or []:
+        new = row(a)
         db.session.add(new)
         db.session.flush()
-        for s in songs:
-            db.session.add(CrewRunItem(event_id=dst_event_id, parent_id=new.id, order_number=s.order_number,
-                                       title=s.title, description=s.description, duration=s.duration,
-                                       kind=s.kind, notes=s.notes, performers=s.performers,
-                                       equipment=s.equipment))
+        for s in a.get('songs') or []:
+            db.session.add(row(s, new.id))
+
+
+def copy_to(src_event_id: int, dst_event_id: int) -> None:
+    """Copy a running order to another event (planned parts only, not the actual times)."""
+    restore(snapshot(src_event_id), dst_event_id)
 
 
 # ---------------------------------------------------------------------------

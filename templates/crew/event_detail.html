@@ -25,7 +25,8 @@
   </div>
   <div class="sw-actions-bar">
     {% if can_edit %}<button class="btn btn-primary" data-act="edit-event"><i class="fas fa-edit"></i>Edit</button>{% endif %}
-    {% if can_manage %}<button class="btn btn-secondary" data-act="duplicate"><i class="fas fa-copy"></i>Duplicate</button>{% endif %}
+    {% if can_manage %}<button class="btn btn-secondary" data-act="duplicate"><i class="fas fa-copy"></i>Duplicate</button>
+    <button class="btn btn-secondary" data-act="save-template"><i class="fas fa-clone"></i>Save as template</button>{% endif %}
     <button class="btn btn-secondary" data-act="pdf"><i class="fas fa-file-pdf"></i>PDF</button>
     <button class="btn btn-secondary btn-icon" data-act="io" title="Import / export" aria-label="Import / export" aria-haspopup="dialog"><i class="fas fa-ellipsis-h"></i></button>
     {% if can_manage %}<button class="btn btn-outline-danger" data-act="delete-event"><i class="fas fa-trash"></i>Delete</button>{% endif %}
@@ -143,6 +144,13 @@
         <button class="btn btn-sm btn-ghost" data-act="pdf-part" data-part="team" title="Download just this part as a PDF"><i class="fas fa-file-pdf"></i>PDF</button>
       </div>
     </div>
+    {% if open_shifts %}
+    <div class="sw-info" style="margin-bottom:.75rem">
+      <strong>Roles still to fill ({{ open_shifts|length }}):</strong>
+      {% for s in open_shifts %}<span class="sw-chip plain" style="margin:.15rem">{{ s.role or s.title }}{% if (s.positions_needed or 1) > 1 %} ×{{ s.positions_needed }}{% endif %} · {{ fmt_range(s.shift_date, s.shift_end_date) }}</span>{% endfor %}
+      {% if can_manage %}<a href="{{ url_for('roster.roster_page', start=event.event_date.strftime('%Y-%m-%d')) }}">Fill them on the roster</a>{% endif %}
+    </div>
+    {% endif %}
     {% if team|length > 6 %}<input type="search" class="sw-input ev-find" id="evFind" placeholder="Find a person…" autocomplete="off" aria-label="Find a person">{% endif %}
     {% for p in team %}
     <div class="sw-person {{ 'me' if p.user.id == current_user.id }}" data-person="{{ p.user.shown_name|lower }}">
@@ -337,6 +345,32 @@ const actions = {
       onSubmit: (v) => SW.api('POST', `/events/${EV.id}/duplicate`, v),
     });
     if (r && r.id) location.href = '/events/' + r.id;
+  },
+  async 'save-template'() {
+    let existing = [];
+    try { existing = (await SW.api('GET', '/api/event-templates')).templates || []; } catch (e) { existing = []; }
+    const parts = [['details', 'Description and location'], ['schedule', 'Schedule and labeled times'],
+      ['running_order', 'Running order (acts and songs, with lengths, performers and equipment)'],
+      ['shifts', 'Crew roles and shifts (times only)'], ['picklist', 'Pick list and kits'], ['tasks', 'Tasks']];
+    const fields = [
+      { type: 'info', text: 'Keeps the parts you tick, with every time stored relative to the event start, so a new event from this template gets them moved to its own date.' },
+      { name: 'name', label: 'Template name', required: true, maxLength: 120, placeholder: 'e.g. School concert' },
+    ];
+    if (existing.length) fields.push({ name: 'replace_id', label: 'Save as', type: 'select',
+      options: [{ value: '', label: 'A new template' }].concat(existing.map((t) => ({ value: String(t.id), label: `Replace “${t.name}”` }))),
+      onChange: (v, set) => { const t = existing.find((x) => String(x.id) === v); if (t) set('name', t.name); } });
+    parts.forEach(([k, label]) => fields.push({ name: 'p_' + k, label, type: 'checkbox' }));
+    fields.push({ name: 'people', label: 'Also keep the named people on each shift (they are asked again, as pending)', type: 'checkbox', show: (v) => v.p_shifts });
+    const values = { name: EV.title };
+    parts.forEach(([k]) => { values['p_' + k] = true; });
+    const r = await SW.form({
+      title: 'Save as template', values, fields, submitText: 'Save template',
+      onSubmit: (v) => SW.api('POST', `/events/${EV.id}/save-template`, {
+        name: v.name, replace_id: v.replace_id ? Number(v.replace_id) : null, people: !!v.people,
+        parts: parts.map(([k]) => k).filter((k) => v['p_' + k]),
+      }),
+    });
+    if (r && r.template) SW.toast(`Saved template “${r.template.name}”`);
   },
   async 'delete-event'() {
     let scope = 'this';
