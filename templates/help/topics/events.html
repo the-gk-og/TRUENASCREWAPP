@@ -28,7 +28,8 @@ Each event has its own page that holds everything about it: who is working, what
 <div class="hw-admin"><strong>For admins: repeating events</strong>
 <p>When making an event, admins can set it to <strong>Repeat</strong>: every so many days, weeks or months, ending after a number of events or on a date.
 Good for weekly rehearsals. When you later edit one of them, choose <em>This event only</em> or <em>This and following events</em>.</p>
-<p><span class="ui"><i class="fas fa-copy"></i> Duplicate</span> on an event page makes a copy, with its schedule, extra times and running order, so you can reuse last year's show.</p></div>
+<p><span class="ui"><i class="fas fa-copy"></i> Duplicate</span> on an event page makes a copy, with its schedule, extra times and running order, so you can reuse last year's show.
+For shows you run every year, <span class="ui"><i class="fas fa-clone"></i> Save as template</span> is even better: see {{ see('event-templates') }}.</p></div>
 
 <h2>What's on an event page</h2>
 <p>At the top you'll see the event's name, its date and times, and where it is. If you're working on it, there's a
@@ -40,6 +41,7 @@ Good for weekly rehearsals. When you later edit one of them, choose <em>This eve
   <tr><td><strong>Tasks</strong></td><td>A to-do list for the event, like “tape down cables”. Tick things off when they're done.</td></tr>
   <tr><td><strong>Schedule</strong></td><td>The timeline for the day. See {{ see('schedule') }}.</td></tr>
   <tr><td><strong>Running order</strong></td><td>The acts in order, with their songs. See {{ see('running-order') }}.</td></tr>
+  <tr><td><strong>Inputs</strong></td><td>The sound team's channel list and radio mic plan. See {{ see('input-list') }}.</td></tr>
   <tr><td><strong>Notes</strong></td><td>Messages for the team. Anyone can add one.</td></tr>
 </table></div>
 <p>The number on each tab tells you how many things are in it. ShowWise remembers which tab you were on, so after you change something you stay where you were.</p>

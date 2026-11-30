@@ -1,0 +1,47 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Before shifts are given out, an admin may ask the crew <strong>“which of these dates can you do?”</strong>. That's an availability poll.
+You answer <strong>Yes</strong>, <strong>Maybe</strong> or <strong>No</strong> for each date. It takes a few seconds, and it means you're
+only put on shifts you can actually do.</p>
+
+<h2>Answering a poll</h2>
+<p>When you're asked, you get a notification (and an email, if your crew uses them). The poll also appears on your <strong>dashboard</strong>,
+where you can answer it right there.</p>
+<ol class="hw-steps">
+  <li>Open the poll from your dashboard, the notification, or <strong>Availability</strong> in the menu.</li>
+  <li>For each date, tap <span class="ui">Yes</span>, <span class="ui">Maybe</span> or <span class="ui">No</span>.
+      Each answer saves as soon as you tap it; there's no Send button.</li>
+  <li>Optional: press <span class="ui">Add a note</span> to explain, for example “can only stay until 9”, then pick your answer.</li>
+</ol>
+<p>Changed your mind? Tap a different answer. Tap the same one again to clear it. You can change answers until the poll is closed.
+If the poll says <em>Answer by</em> a date, please answer before then.</p>
+{{ go('polls.polls_list', 'Open availability polls', 'square-poll-vertical') }}
+<p>The <strong>Availability</strong> page in the menu lists polls <em>Asked of you</em>, with a number showing how many still need your answer.</p>
+
+<h2>Asking the crew</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<ol class="hw-steps">
+  <li>Open <strong>Availability</strong> in the menu and press <span class="ui"><i class="fas fa-plus"></i> New poll</span>.</li>
+  <li>Type the <strong>Question</strong> (like “Who can do these dates?”) and an optional message with details.</li>
+  <li>Optional: pick the <strong>event</strong> it's for. Then the Yes people can be added to it in one step later.</li>
+  <li>Add the <strong>dates</strong>: press <span class="ui">Add a date</span> for each one (with a label like “Bump-in”, and times or <em>All day</em>),
+      or <span class="ui">Add an event's times…</span> to use an event's times.</li>
+  <li>Choose <strong>Who to ask</strong>: everyone, chosen people, or people signed off on a skill (handy for “who can run lights?”).</li>
+  <li>Optional: set an <strong>Answer by</strong> date.</li>
+  <li>Press <span class="ui">Send poll</span>. Everyone asked gets a notification, plus an email if set up, with a link to answer.</li>
+</ol>
+<h3>Seeing the answers</h3>
+<p>Open the poll to see a grid of people by date, with totals. From there you can:</p>
+<ul>
+  <li><span class="ui">Remind</span> the people who haven't answered yet;</li>
+  <li><span class="ui">Close poll</span> when you've decided (and <span class="ui">Reopen</span> it if needed);</li>
+  <li>press <span class="ui">Add to event</span> under a date to put its Yes people on an event, as a new shift with the times and role you choose.
+      The usual checks for clashes and training sign-offs still apply;</li>
+  <li><span class="ui">Delete</span> the poll and all its answers.</li>
+</ul></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>Does answering Yes mean I'm on the shift?</summary>
+<div><p>No. It tells the admins you're free. You're only on the shift once an admin adds you, and then you'll be asked to accept it as usual
+(see {{ see('shifts') }}).</p></div></details>
+<details class="hw-faq"><summary>I can't find the poll.</summary>
+<div><p>Look under <strong>Availability</strong> in the menu. If it's not under <em>Asked of you</em>, you weren't asked; check with the admin.</p></div></details>

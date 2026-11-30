@@ -45,7 +45,9 @@ def test_covers_the_main_features(app, alice):
                    'Backstage display', 'Start the show', 'Equipment needed', 'Performers',
                    'Held for the event', 'Print contents label', 'Report a fault', 'shopping list',
                    'Scan badge', 'pairing code', 'Send a test', 'Add to Apple / Outlook', 'Call sheet',
-                   'signed off', 'Changeovers', 'My unavailability', 'Words we use', 'Common questions'):
+                   'signed off', 'Changeovers', 'My unavailability', 'Words we use', 'Common questions',
+                   'Show caller', 'Save as template', 'Suggest from running order', 'New poll',
+                   'Sticker sheets'):
         assert phrase in text, phrase
 
 
