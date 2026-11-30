@@ -15,6 +15,7 @@ KINDS = {
     'shift_reminder': ('Shift reminders', 'The day before a shift'),
     'shift_declined': ('Declined shifts', 'When someone turns down a shift you look after'),
     'event_assigned': ('Added to an event', "When you're added to an event's crew"),
+    'availability_poll': ('Availability polls', "When you're asked which dates you can do"),
 }
 _keys = None
 

@@ -1,0 +1,25 @@
+<style>
+    /* Availability polls: shared bits. Theme variables keep dark mode and colour-vision modes working. */
+    .pl-slots { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+    .pl-slot { padding: .7rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
+    .pl-slot-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
+    .pl-slot-title { font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+    .pl-slot-when { font-size: .84rem; color: var(--text-secondary); }
+    .pl-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+    .pl-choice { min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-primary, transparent);
+                 color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; display: inline-flex;
+                 align-items: center; justify-content: center; gap: .35rem; }
+    .pl-choice:disabled { cursor: default; opacity: .6; }
+    .pl-choice[aria-pressed="true"].yes   { background: var(--success); border-color: var(--success); color: #fff; }
+    .pl-choice[aria-pressed="true"].maybe { background: var(--warning); border-color: var(--warning); color: #111; }
+    .pl-choice[aria-pressed="true"].no    { background: var(--danger);  border-color: var(--danger);  color: #fff; }
+    .pl-note-toggle { margin-top: .4rem; background: none; border: 0; padding: .3rem 0; color: var(--primary); font: inherit; font-size: .85rem; cursor: pointer; }
+    .pl-note { margin-top: .4rem; width: 100%; }
+    .pl-note[hidden] { display: none; }
+    .pl-badge { display: inline-flex; align-items: center; gap: .25rem; padding: .05rem .5rem; border-radius: 999px;
+                font-size: .76rem; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+    .pl-badge.open { color: var(--success); }
+    .pl-badge.closed { color: var(--text-muted); }
+    .pl-badge.todo { color: var(--warning); }
+    .pl-progress { font-size: .84rem; color: var(--text-secondary); }
+</style>

@@ -24,7 +24,10 @@
     <section class="card gear-manage">
         <div class="card-header">
             <h2 class="card-title"><i class="fas fa-qrcode"></i> Labels</h2>
-            <button type="button" class="btn btn-primary" id="mPrint" disabled><i class="fas fa-print"></i> <span id="mPrintText">Print labels</span></button>
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+                <a class="btn btn-secondary" href="{{ url_for('labels.labels_page') }}"><i class="fas fa-table-cells"></i> Sticker sheets…</a>
+                <button type="button" class="btn btn-primary" id="mPrint" disabled><i class="fas fa-print"></i> <span id="mPrintText">Print labels</span></button>
+            </div>
         </div>
         <p class="sw-hint" style="margin:0 0 .75rem">Tick the equipment you want labels for, then print. You can choose group labels, a label per item, or both.</p>
         <div class="gear-manage-tools">

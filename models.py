@@ -110,6 +110,8 @@ class Equipment(db.Model):
     location_picture = db.Column(db.String(300), nullable=True)
     # A road case / kit type: each of its items can hold other items (see CaseItem)
     is_case          = db.Column(db.Boolean, default=False)
+    # When a QR label sheet last included this type's group label (routes/labels.py)
+    label_printed_at = db.Column(db.DateTime)
     # Individual physical units (opt-in: empty for items tracked only by quantity)
     units            = db.relationship('EquipmentUnit', backref='equipment',
                                        cascade='all, delete-orphan',
@@ -179,6 +181,7 @@ class EquipmentUnit(db.Model):
     status        = db.Column(db.String(20), nullable=False, default='available')
     notes         = db.Column(db.Text)
     created_at    = db.Column(db.DateTime, default=datetime.utcnow)
+    label_printed_at = db.Column(db.DateTime)    # last put on a QR label sheet (routes/labels.py)
 
     def allocations(self, current_only=True):
         """Pick list lines this unit is allocated to, newest event first.
@@ -834,6 +837,38 @@ class CrewRunItem(db.Model):
     )
 
 
+class InputChannel(db.Model):
+    """One line of an event's input list: a mixer channel and what is plugged into it.
+
+    Built by hand or suggested from the running order's equipment lines (services/input_list.py).
+    ``radio`` marks a radio mic, so the radio plan can show who has it in each act.
+    """
+    id           = db.Column(db.Integer, primary_key=True)
+    event_id     = db.Column(db.Integer, db.ForeignKey('event.id'), nullable=False, index=True)
+    channel      = db.Column(db.Integer)                    # desk channel number
+    source       = db.Column(db.String(120), nullable=False)  # 'Vocal 1', 'Kick', 'Backing track'
+    kind         = db.Column(db.String(120))                # mic or DI type: 'SM58', 'DI', 'Radio headset'
+    stand        = db.Column(db.String(80))
+    notes        = db.Column(db.Text)
+    radio        = db.Column(db.Boolean, default=False)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment.id', ondelete='SET NULL'), nullable=True)
+    created_at   = db.Column(db.DateTime, default=datetime.utcnow)
+    event = db.relationship('Event', backref=db.backref('input_channels', cascade='all, delete-orphan'))
+    equipment = db.relationship('Equipment')
+    uses = db.relationship('ActInput', backref='channel_row', cascade='all, delete-orphan')
+
+
+class ActInput(db.Model):
+    """An act using a channel: what it is for in that act and who is on it (radio mic plan)."""
+    __table_args__ = (db.UniqueConstraint('channel_id', 'act_id', name='uq_act_input'),)
+    id         = db.Column(db.Integer, primary_key=True)
+    channel_id = db.Column(db.Integer, db.ForeignKey('input_channel.id'), nullable=False, index=True)
+    act_id     = db.Column(db.Integer, db.ForeignKey('crew_run_item.id'), nullable=False, index=True)
+    label      = db.Column(db.String(120))                  # 'Lead vocal', 'Backing track'
+    performer  = db.Column(db.String(120))
+    act = db.relationship('CrewRunItem', backref=db.backref('inputs', cascade='all, delete-orphan'))
+
+
 class CastRunItem(db.Model):
     id            = db.Column(db.Integer, primary_key=True)
     event_id      = db.Column(db.Integer, db.ForeignKey('event.id'), nullable=False)
@@ -931,6 +966,23 @@ class EventTask(db.Model):
     event    = db.relationship('Event', backref=db.backref('event_tasks', cascade='all, delete-orphan'))
     shift    = db.relationship('Shift', backref=db.backref('event_tasks'))
     assignee = db.relationship('User', foreign_keys=[assigned_user_id], backref='assigned_event_tasks')
+
+
+class EventTemplate(db.Model):
+    """A reusable starting point for an event ("School concert", "Battle of the Bands").
+
+    ``data`` is a JSON snapshot made by services/event_templates.py: the parts that were kept
+    (details, schedule, running order, shifts, pick list, tasks), with every time stored as
+    minutes from the event's start so it can be laid onto any new date.
+    """
+    __tablename__ = 'event_template'
+    id              = db.Column(db.Integer, primary_key=True)
+    name            = db.Column(db.String(120), nullable=False)
+    data            = db.Column(db.Text, nullable=False, default='{}')
+    source_event_id = db.Column(db.Integer, nullable=True)      # where it was saved from (may be gone)
+    created_by      = db.Column(db.String(80))
+    created_at      = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at      = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
 class BackstageCall(db.Model):
@@ -1189,3 +1241,75 @@ class StationBadge(db.Model):
 
     user = db.relationship('User', backref=db.backref('station_badge', uselist=False,
                                                       cascade='all, delete-orphan'))
+
+
+# ---------------------------------------------------------------------------
+# Availability polls: "Who can do these dates?"  See routes/polls.py.
+# ---------------------------------------------------------------------------
+
+class AvailabilityPoll(db.Model):
+    """A manager asks a group of people which of some dates / times they can do."""
+    __tablename__ = 'availability_poll'
+    id           = db.Column(db.Integer, primary_key=True)
+    title        = db.Column(db.String(200), nullable=False)
+    message      = db.Column(db.Text)
+    # Optional: the event this poll is for (the default target when adding the Yes people)
+    event_id     = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='SET NULL'), nullable=True, index=True)
+    audience     = db.Column(db.String(20), nullable=False, default='all')   # all | people | skills
+    audience_ids = db.Column(db.Text, nullable=False, default='[]')          # JSON user ids or skill ids
+    answer_by    = db.Column(db.DateTime, nullable=True)                     # shown to crew; not enforced
+    created_by   = db.Column(db.String(80))
+    created_at   = db.Column(db.DateTime, default=datetime.utcnow)
+    closed_at    = db.Column(db.DateTime, nullable=True)
+    closed_by    = db.Column(db.String(80))
+    reminded_at  = db.Column(db.DateTime, nullable=True)
+    event      = db.relationship('Event')
+    slots      = db.relationship('AvailabilityPollSlot', backref='poll', cascade='all, delete-orphan',
+                                 order_by='AvailabilityPollSlot.position')
+    recipients = db.relationship('AvailabilityPollRecipient', backref='poll', cascade='all, delete-orphan')
+
+    @property
+    def is_open(self) -> bool:
+        return self.closed_at is None
+
+
+class AvailabilityPollSlot(db.Model):
+    """One date / time slot in a poll; optionally one of an event's times."""
+    __tablename__ = 'availability_poll_slot'
+    id       = db.Column(db.Integer, primary_key=True)
+    poll_id  = db.Column(db.Integer, db.ForeignKey('availability_poll.id', ondelete='CASCADE'),
+                         nullable=False, index=True)
+    label    = db.Column(db.String(150))
+    start    = db.Column(db.DateTime, nullable=False)
+    end      = db.Column(db.DateTime, nullable=True)
+    all_day  = db.Column(db.Boolean, default=False)
+    event_id = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='SET NULL'), nullable=True)
+    position = db.Column(db.Integer, default=0)
+    event     = db.relationship('Event')
+    responses = db.relationship('AvailabilityPollResponse', backref='slot', cascade='all, delete-orphan')
+
+
+class AvailabilityPollRecipient(db.Model):
+    """Someone asked in a poll (fixed when the poll is sent, so later sign-ups aren't chased)."""
+    __tablename__ = 'availability_poll_recipient'
+    __table_args__ = (db.UniqueConstraint('poll_id', 'user_id', name='uq_poll_recipient'),)
+    id       = db.Column(db.Integer, primary_key=True)
+    poll_id  = db.Column(db.Integer, db.ForeignKey('availability_poll.id', ondelete='CASCADE'),
+                         nullable=False, index=True)
+    user_id  = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    added_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user = db.relationship('User', backref=db.backref('poll_invites', cascade='all, delete-orphan'))
+
+
+class AvailabilityPollResponse(db.Model):
+    """One person's Yes / Maybe / No for one slot, with an optional note."""
+    __tablename__ = 'availability_poll_response'
+    __table_args__ = (db.UniqueConstraint('slot_id', 'user_id', name='uq_poll_response'),)
+    id         = db.Column(db.Integer, primary_key=True)
+    slot_id    = db.Column(db.Integer, db.ForeignKey('availability_poll_slot.id', ondelete='CASCADE'),
+                           nullable=False, index=True)
+    user_id    = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    answer     = db.Column(db.String(5), nullable=False)        # yes | maybe | no
+    note       = db.Column(db.String(300))
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    user = db.relationship('User', backref=db.backref('poll_responses', cascade='all, delete-orphan'))

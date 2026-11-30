@@ -1,0 +1,40 @@
+/* Input list and mic plan (templates/crew/_input_list.html, static/js/input-list.js) */
+.il-table td { padding: .3rem .4rem; }
+.il-table .sw-input, .il-use .sw-input, .il-matrix .sw-input { padding: .3rem .45rem; font-size: .88rem; min-width: 0; width: 100%; }
+.il-table td:nth-child(2) { min-width: 9rem; }
+.il-table td:nth-child(3), .il-table td:nth-child(4) { min-width: 8rem; }
+.il-table td:nth-child(6) select { max-width: 12rem; }
+.il-table .il-num { width: 3.4rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.il-ch { font-weight: 600; font-variant-numeric: tabular-nums; }
+.il-dup .il-num, .il-dup { color: var(--bad-fg); }
+.il-dup .il-num { border-color: var(--danger); }
+.il-c { text-align: center; }
+.il-acts { white-space: nowrap; }
+.il-acts .sw-chip { margin: 0 .15rem .15rem 0; padding: .05rem .45rem; font-size: .75rem; }
+tr.il-radio td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+
+.il-act { padding: .7rem 0; border-bottom: 1px solid var(--border); }
+.il-act:last-child { border-bottom: 0; }
+.il-act.is-quiet { opacity: .7; }
+.il-act-head { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.il-summary { margin: .2rem 0 .3rem; color: var(--text-primary); font-size: .92rem; }
+.il-none { color: var(--text-muted); }
+.il-from { font-size: .8rem; color: var(--text-secondary); margin-bottom: .3rem; }
+.il-from span { font-weight: 600; }
+.il-unknown { color: var(--warn-fg); }
+.il-use { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) minmax(0, 1fr) auto; gap: .4rem; align-items: center; margin: .25rem 0; }
+.il-use-ch { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.il-add { margin-top: .3rem; max-width: 18rem; padding: .3rem .45rem; font-size: .88rem; }
+
+.il-matrix th .sub { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.il-matrix tbody th { background: transparent; text-transform: none; letter-spacing: 0; font-size: .88rem; color: var(--text-primary); white-space: normal; min-width: 9rem; }
+.il-matrix td { padding: .3rem .4rem; min-width: 8rem; }
+.il-rf.is-used { border-color: var(--primary); }
+.il-h4 { margin: 1rem 0 .4rem; font-size: .95rem; }
+.il-swaps { margin: 0; padding-left: 1.2rem; font-size: .92rem; }
+.il-swaps li { margin: .2rem 0; }
+
+@media (max-width: 640px) {
+  .il-use { grid-template-columns: 2.8rem minmax(0, 1fr) auto; }
+  .il-use input[data-field="performer"] { grid-column: 2; }
+}
