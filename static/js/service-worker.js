@@ -14,7 +14,7 @@
  *
  * Bump VERSION to throw away everything that was saved.
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC = `showwise-static-${VERSION}`;
 const PAGES = `showwise-pages-${VERSION}`;
 const OFFLINE_URL = '/offline';
@@ -66,11 +66,23 @@ async function page(request) {
   }
 }
 
+// Our own files carry a fingerprint (?v=…) that changes whenever the file does, so a new
+// version is a new URL and is fetched straight away. Older copies of the same file are dropped.
+async function forgetOlder(cache, request) {
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !url.searchParams.has('v')) return;
+  for (const old of await cache.keys(request, { ignoreSearch: true })) {
+    if (old.url !== request.url) await cache.delete(old);
+  }
+}
+
 async function staticFile(request) {
   const cache = await caches.open(STATIC);
   const hit = await cache.match(request);
   const refresh = fetch(request).then((res) => {
-    if (res.ok || res.type === 'opaque') cache.put(request, res.clone()).catch(() => {});
+    if (res.ok || res.type === 'opaque') {
+      cache.put(request, res.clone()).then(() => forgetOlder(cache, request)).catch(() => {});
+    }
     return res;
   });
   if (hit) { refresh.catch(() => {}); return hit; }
