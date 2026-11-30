@@ -1,0 +1,43 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Lots of shows are much the same every year: the spring concert, the musical, the awards night. An <strong>event template</strong>
+saves the parts of an event you want to reuse (the schedule, running order, roles, pick list and tasks),
+so next time you can make the new event in one go instead of typing it all again.</p>
+<div class="hw-admin"><strong>For admins</strong><p>Only admins can save and use templates. Crew just see the event that's made from one.</p></div>
+
+<h2>Saving an event as a template</h2>
+<ol class="hw-steps">
+  <li>Open an event that's set up the way you like.</li>
+  <li>Press <span class="ui"><i class="fas fa-clone"></i> Save as template</span> at the top.</li>
+  <li>Give it a <strong>Template name</strong>, like “School concert”.</li>
+  <li>Tick the parts to keep:
+    <ul>
+      <li>Description and location</li>
+      <li>Schedule and labelled times</li>
+      <li>Running order (acts and songs, with lengths, performers and equipment)</li>
+      <li>Crew roles and shifts (times only)</li>
+      <li>Pick list and kits</li>
+      <li>Tasks</li>
+    </ul></li>
+  <li>Optional: tick <em>Also keep the named people on each shift</em>. They'll be asked again on the new event, as waiting for an answer.</li>
+  <li>Press <span class="ui">Save template</span>.</li>
+</ol>
+<p>Already have a template with that name? Use <strong>Save as</strong> to replace it with this event instead of making a new one.</p>
+
+<h2>Making a new event from a template</h2>
+<ol class="hw-steps">
+  <li>Make a new event as usual (see {{ see('events') }}), or press <span class="ui">New event</span> next to a template on the Templates page.</li>
+  <li>In <strong>Start from a template</strong>, pick the template. ShowWise fills in the title, place and description if they're empty,
+      and tells you which parts it will add.</li>
+  <li>Set the new date and time, and save.</li>
+</ol>
+<p>All the times move with the new date. If the template's schedule had “Doors open” an hour before the start, the new event does too.</p>
+
+<h2>Managing templates</h2>
+<p>On the <strong>Events</strong> page, press <span class="ui"><i class="fas fa-clone"></i> Templates</span>. From there you can see each template,
+start a new event from it, <strong>Rename</strong> it, or <strong>Delete</strong> it. Deleting a template doesn't change events already made from it.</p>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>What's the difference between a template and Duplicate?</summary>
+<div><p><strong>Duplicate</strong> copies one event once. A <strong>template</strong> is kept, so you can make many events from it, and you choose which parts it keeps.</p></div></details>
+<details class="hw-faq"><summary>I changed the template. Do old events change?</summary>
+<div><p>No. Events made from a template are separate copies.</p></div></details>

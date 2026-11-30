@@ -1,0 +1,46 @@
+{% from "help/_macros.html" import see, go with context %}
+<p><strong>Consumables</strong> are things that get used up and are counted by how many there are, rather than one by one:
+gaffer tape, batteries, coloured gels, lamps, cable ties. ShowWise keeps a running count, so you know when to buy more before you run out.</p>
+{{ go('consumables.consumables_list', 'Open consumables', 'boxes-stacked') }}
+
+<h2>Taking some</h2>
+<ol class="hw-steps">
+  <li>Open <strong>Consumables</strong> from the menu and tap the item, or scan the QR label on its shelf with your phone's camera.</li>
+  <li>You'll see how many are in stock. Use <span class="ui">−</span> and <span class="ui">+</span> to set how many you're taking.</li>
+  <li>Under <strong>For event</strong>, pick the event it's for (or leave it as “No event”).</li>
+  <li>Add a note if you like, for example “marking out the stage”.</li>
+  <li>Press <span class="ui"><i class="fas fa-minus"></i> Use</span>. The count goes down.</li>
+</ol>
+
+<h2>Putting some back, or adding new stock</h2>
+<p>Same steps, but press <span class="ui"><i class="fas fa-plus"></i> Restock</span> instead. Use it when you bring back what you didn't use,
+or when a new delivery arrives.</p>
+
+<h2>Made a mistake?</h2>
+<p>Every change is listed in the item's history. If you pressed the wrong button, you can undo your own last change for a few minutes afterwards.</p>
+
+<h2>Running low</h2>
+<p>Each item can have a <strong>low-stock level</strong>, for example “tell us when there are 3 rolls left”. When the count gets that low:</p>
+<ul>
+  <li>the item is marked <em>Low</em> in red,</li>
+  <li>the gear admins are told,</li>
+  <li>it appears on the <strong>shopping list</strong>, with how many you usually buy and where from.</li>
+</ul>
+{{ go('consumables.shopping_list', 'See the shopping list', 'cart-shopping') }}
+
+<h2>What did a show use?</h2>
+<p>Everything used against an event is added up, so after the show you can see, for example, that it used 4 rolls of tape and 24 AA batteries.</p>
+
+<div class="hw-admin"><strong>For admins</strong>
+<ul>
+  <li><strong>Adding an item:</strong> give it a name and category, what it's counted in (rolls, packs, each), how many are in stock now,
+      the low-stock level, how many you usually buy, where it lives, and the supplier (with a web link if you like).</li>
+  <li><strong>After a stocktake:</strong> use <strong>count</strong> to set the real number on the shelf.</li>
+  <li><strong>Shelf labels:</strong> print QR labels for the shelves, so crew can scan straight to an item.</li>
+</ul></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>Do I need to record every cable tie?</summary>
+<div><p>Use common sense. Record what's worth tracking, like whole rolls of tape or packs of batteries, so the shopping list stays accurate.</p></div></details>
+<details class="hw-faq"><summary>The number in ShowWise doesn't match the shelf.</summary>
+<div><p>Tell an admin. They can count it and set the right number.</p></div></details>

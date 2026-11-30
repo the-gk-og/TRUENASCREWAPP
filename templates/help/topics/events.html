@@ -1,0 +1,86 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>An <strong>event</strong> is anything with a date that needs crew or gear: a show, a rehearsal, a concert, an assembly, a bump-in day.
+Each event has its own page that holds everything about it: who is working, what happens when, the running order, tasks, notes and gear.</p>
+
+<h2>Finding an event</h2>
+<ul>
+  <li><strong>Events</strong> in the menu lists them all, soonest first.</li>
+  <li><strong>Calendar</strong> shows them by month, week or day, or as a list.</li>
+  <li><strong>My schedule</strong> shows only the events you're working on.</li>
+  <li>The <strong>dashboard</strong> shows your next one and what's coming up.</li>
+</ul>
+<p>Tap or click an event's name to open its page.</p>
+{{ go('events.events_list', 'Open the list of events', 'ticket') }}
+
+<h2>Making a new event</h2>
+<p>Anyone on the crew can make an event. You'll be able to change it afterwards.</p>
+<ol class="hw-steps">
+  <li>Open <strong>Calendar</strong> in the menu and press <span class="ui">New event</span>.</li>
+  <li>Type a <strong>Title</strong>, for example “Spring Concert”.</li>
+  <li>Set when it <strong>Starts</strong> and <strong>Ends</strong>. If it lasts all day and the times don't matter, tick <em>All-day event</em>.</li>
+  <li>Type the <strong>Location</strong>, for example “School hall”.</li>
+  <li>Optional: under <strong>More times</strong>, add other times on the day with a label, like <em>Bump-in</em>, <em>Rehearsal</em>,
+      <em>Show 1</em>, <em>Show 2</em>. Each one appears on the calendar as “Spring Concert - Show 1”.</li>
+  <li>Optional: write a <strong>Description</strong> with anything people should know (parking, dress code, where to meet).</li>
+  <li>Press save. The new event appears on the calendar.</li>
+</ol>
+<div class="hw-see"><p>In the description you can use <code>**two stars**</code> around words for <strong>bold</strong>, and start lines with “- ” to make a list.</p></div>
+<div class="hw-admin"><strong>For admins: repeating events</strong>
+<p>When making an event, admins can set it to <strong>Repeat</strong>: every so many days, weeks or months, ending after a number of events or on a date.
+Good for weekly rehearsals. When you later edit one of them, choose <em>This event only</em> or <em>This and following events</em>.</p>
+<p><span class="ui"><i class="fas fa-copy"></i> Duplicate</span> on an event page makes a copy, with its schedule, extra times and running order, so you can reuse last year's show.
+For shows you run every year, <span class="ui"><i class="fas fa-clone"></i> Save as template</span> is even better: see {{ see('event-templates') }}.</p></div>
+
+<h2>What's on an event page</h2>
+<p>At the top you'll see the event's name, its date and times, and where it is. If you're working on it, there's a
+“You're on this event” label. Below that, the page is split into tabs. Tap a tab to switch:</p>
+<div class="hw-table-wrap"><table>
+  <tr><th>Tab</th><th>What's on it</th></tr>
+  <tr><td><strong>Overview</strong></td><td>Your own shifts with Accept / Can't make it buttons, a quick summary of the whole event, the gear buttons, and backstage calls.</td></tr>
+  <tr><td><strong>Team</strong></td><td>Everyone working on the event and their shift times. See {{ see('shifts') }}.</td></tr>
+  <tr><td><strong>Tasks</strong></td><td>A to-do list for the event, like “tape down cables”. Tick things off when they're done.</td></tr>
+  <tr><td><strong>Schedule</strong></td><td>The timeline for the day. See {{ see('schedule') }}.</td></tr>
+  <tr><td><strong>Running order</strong></td><td>The acts in order, with their songs. See {{ see('running-order') }}.</td></tr>
+  <tr><td><strong>Inputs</strong></td><td>The sound team's channel list and radio mic plan. See {{ see('input-list') }}.</td></tr>
+  <tr><td><strong>Notes</strong></td><td>Messages for the team. Anyone can add one.</td></tr>
+</table></div>
+<p>The number on each tab tells you how many things are in it. ShowWise remembers which tab you were on, so after you change something you stay where you were.</p>
+
+<h2>Joining or leaving an event</h2>
+<ul>
+  <li>Want to help? Open the event and press <span class="ui"><i class="fas fa-hand-paper"></i> Join this event</span> on the Overview tab.
+      You're added to the crew, and an admin can then give you shift times.</li>
+  <li>Can't do it any more? Press <span class="ui">Leave this event</span> under your shifts. If you already have a shift, think about
+      offering it as a swap instead, so the show isn't left short (see {{ see('shift-swaps') }}).</li>
+</ul>
+
+<h2>Tasks</h2>
+<ol class="hw-steps">
+  <li>Open the event's <strong>Tasks</strong> tab.</li>
+  <li>To tick one off, tap the box next to it. The progress bar fills up as tasks get done.</li>
+</ol>
+<p>The person who made the event and admins can add tasks: type one in the box at the bottom and press Enter.
+A task can also be given to a particular person by pressing the <i class="fas fa-list-check"></i> button next to their shift on the Team tab.
+It then also appears on that person's <strong>To-do list</strong>.</p>
+
+<h2>Notes</h2>
+<p>On the <strong>Notes</strong> tab, press <span class="ui"><i class="fas fa-plus"></i> Add note</span>, type your message and save.
+Everyone on the event can read it. You can change or delete your own notes with the pen and bin buttons.</p>
+
+<h2>Gear for the event</h2>
+<p>The <strong>Gear and plans</strong> box on the Overview tab has buttons for:</p>
+<ul>
+  <li><strong>Scan gear out / in</strong> for this event. See {{ see('scanning') }}.</li>
+  <li><strong>Pick list</strong>: the packing list for this event. See {{ see('gear-reservations') }}.</li>
+  <li><strong>Stage plans</strong>: drawings of the stage layout.</li>
+  <li><strong>Hired equipment</strong>: gear borrowed or rented from somewhere else.</li>
+</ul>
+<p>If any gear on the pick list is also needed at another event at the same time, an orange warning appears in this box.</p>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>I made a mistake in an event. Can I fix it?</summary>
+<div><p>Yes. If you made the event (or you're an admin), press <span class="ui"><i class="fas fa-edit"></i> Edit</span> at the top of its page.</p></div></details>
+<details class="hw-faq"><summary>How do I delete an event?</summary>
+<div><p>Only admins can delete events, with the <span class="ui">Delete</span> button at the top of the page. Ask one if an event was made by mistake.</p></div></details>
+<details class="hw-faq"><summary>I joined an event but I have no shift times.</summary>
+<div><p>That's normal. You're on the crew, and it says “shift times haven't been set yet”. An admin will add your times, and you'll be told when they do.</p></div></details>

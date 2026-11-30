@@ -1,0 +1,7 @@
+{# Links between help pages and into the app. Import "with context" so `topics` is available. #}
+{% macro see(slug) -%}
+<a href="{{ url_for('help.topic', slug=slug) }}">{{ topics[slug].title }}</a>
+{%- endmacro %}
+{% macro go(endpoint, label, icon='arrow-right') -%}
+<a class="btn btn-secondary btn-sm hw-go" href="{{ url_for(endpoint, **kwargs) }}"><i class="fas fa-{{ icon }}"></i>{{ label }}</a>
+{%- endmacro %}

@@ -16,6 +16,7 @@ from models import (
 from decorators import crew_required
 from services.user_names import find_user_by_username
 from services.event_times import upcoming_time_rows, when_text
+from services import push_service
 from services.email_service import (
     send_crew_assignment_email, send_event_reminder_email,
 )
@@ -26,6 +27,29 @@ crew_bp = Blueprint('crew', __name__)
 # ---------------------------------------------------------------------------
 # Dashboard
 # ---------------------------------------------------------------------------
+
+def next_shift_for(user_id, now):
+    """The person's next shift that hasn't finished (one on now counts), skipping declined ones."""
+    return (ShiftAssignment.query.join(Shift, ShiftAssignment.shift_id == Shift.id)
+            .filter(ShiftAssignment.user_id == user_id, ShiftAssignment.status != 'rejected',
+                    Shift.shift_end_date >= now)
+            .order_by(Shift.shift_date, Shift.id).first())
+
+
+def countdown_text(start, now):
+    """"in 2 days 3 h", "in 45 min", "On now": the dashboard updates it live, this is the first paint."""
+    mins = -(-int((start - now).total_seconds()) // 60)      # round up, like the page does
+    if mins <= 0:
+        return 'On now'
+    if mins < 60:
+        return f'in {mins} min'
+    if mins < 1440:
+        h, m = divmod(mins, 60)
+        return f'in {h} h' + (f' {m} min' if m else '')
+    d, rest = divmod(mins, 1440)
+    h = rest // 60
+    return f'in {d} day{"" if d == 1 else "s"}' + (f' {h} h' if h else '')
+
 
 @crew_bp.route('/dashboard')
 @login_required
@@ -67,6 +91,9 @@ def dashboard():
     today_event = (mine_today or todays or [None])[0]
     maint_alerts = maintenance_alerts()
     gear_out_late = stale_checkouts()
+    next_shift = next_shift_for(current_user.id, now)
+    next_shift_location = ((next_shift.shift.location or next_shift.shift.event.location or '').strip()
+                           if next_shift else '')
 
     return render_template(
         '/crew/dashboard.html',
@@ -82,7 +109,9 @@ def dashboard():
         pending_tasks=pending_tasks,
         my_events_this_week=my_events_this_week,
         events_this_week=events_this_week,
-        next_event=my_upcoming_events[0] if my_upcoming_events else None,
+        next_shift=next_shift,
+        next_shift_location=next_shift_location,
+        next_shift_countdown=countdown_text(next_shift.shift.shift_date, now) if next_shift else '',
         now=now,
     )
 
@@ -107,6 +136,9 @@ def assign_crew():
 
     user  = find_user_by_username(data['crew_member'])
     event = Event.query.get(data['event_id'])
+    if user and event:
+        push_service.send_async([dict(user_id=user.id, kind='event_assigned', title=f'Added to {event.title}',
+                                      body=when_text(event), url=f'/events/{event.id}')])
     if user and user.email and event:
         send_crew_assignment_email(
             recipient_email=user.email, username=user.shown_name,
@@ -139,11 +171,14 @@ def assign_all_crew():
     event_id = data.get('event_id')
     event    = Event.query.get_or_404(event_id)
     added    = 0
+    pushes   = []
     for user in User.query.filter(User.user_role.in_(['crew', 'crew_admin'])).all():
         if not CrewAssignment.query.filter_by(event_id=event_id, crew_member=user.username).first():
             db.session.add(CrewAssignment(event_id=event_id, crew_member=user.username,
                                           role='Crew Member', assigned_via='webapp'))
             added += 1
+            pushes.append(dict(user_id=user.id, kind='event_assigned', title=f'Added to {event.title}',
+                               body=when_text(event), url=f'/events/{event.id}'))
             if user.email:
                 send_crew_assignment_email(
                     recipient_email=user.email, username=user.shown_name,
@@ -153,6 +188,7 @@ def assign_all_crew():
                     role='Crew Member',
                 )
     db.session.commit()
+    push_service.send_async(pushes)
     return jsonify({'success': True, 'added': added})
 
 
@@ -276,8 +312,22 @@ def my_schedule():
     upcoming = [i for i in items if i['end'] >= now]
     past = [i for i in items if i['end'] < now][::-1][:50]
     pending = [i for i in upcoming if i['status'] == 'pending']
+
+    # Shift swaps: my active offer per shift, offers I can take, my claims, and (admins) ones to approve
+    from services import shift_swaps
+    from models import ShiftSwap
+    shift_swaps.expire_started(now)
+    for i in upcoming:
+        i['swap'] = shift_swaps.active_swap_for(i['assignment']) if i['assignment'] else None
+    swap_view = lambda s: {**shift_swaps.serialize(s),
+                           'when': fmt_range(s.assignment.shift.shift_date, s.assignment.shift.shift_end_date)}
+    my_claims = ShiftSwap.query.filter_by(status='claimed', claimed_by_id=current_user.id).all()
     return render_template('/crew/my_schedule.html', upcoming=upcoming, past=past,
-                           pending=pending, now=now)
+                           pending=pending, now=now,
+                           swap_offers=[swap_view(s) for s in shift_swaps.open_offers_for(current_user, now)],
+                           swap_claims=[swap_view(s) for s in my_claims],
+                           swap_approvals=[swap_view(s) for s in shift_swaps.awaiting_approval()]
+                           if shift_swaps.is_shift_admin(current_user) else [])
 
 # ---------------------------------------------------------------------------
 # Unavailability

@@ -1,0 +1,72 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Every piece of gear has a sticker with a square barcode on it, called a <strong>QR label</strong>. Scanning it with your phone
+records who took it, which event it went to, and when it came back. That way nothing goes missing between the store room and the venue,
+and everyone can see where things are.</p>
+<p>“Checking out” means the gear is leaving the store room. “Checking in” means it's come back.</p>
+{{ go('unit_tracking.checkout_page', 'Open Scan gear out / in', 'qrcode') }}
+
+<h2>Before you start</h2>
+<ul>
+  <li>You need a phone or tablet with a camera, or a computer with a plug-in barcode scanner.</li>
+  <li>The first time, your phone asks if ShowWise can use the camera. Choose <em>Allow</em>.</li>
+  <li>Know which event the gear is for.</li>
+</ul>
+
+<h2>Taking gear out</h2>
+<ol class="hw-steps">
+  <li>Open <strong>Scan gear out / in</strong>: on a phone, tap <span class="ui"><i class="fas fa-qrcode"></i> Scan gear</span> in the bar at the bottom.
+      Or press <span class="ui">Scan gear out / in</span> on the event's page, which picks the event for you.</li>
+  <li>Choose the <strong>event</strong> the gear is for.</li>
+  <li>Check <span class="ui"><i class="fas fa-right-left"></i> Check out / in</span> is selected (it's the normal setting).</li>
+  <li>Point the camera at the QR label on the item. Hold it steady, about a hand's width away.</li>
+  <li>It beeps and turns <strong>green</strong>. That item is now checked out to the event.</li>
+  <li>Scan the next item. Keep going until everything is done.</li>
+</ol>
+
+<h2>Bringing gear back</h2>
+<ol class="hw-steps">
+  <li>Open <strong>Scan gear out / in</strong> again and choose the same event.</li>
+  <li>Scan each item as it goes back on the shelf. It turns <strong>blue</strong>: it's back in.</li>
+  <li>Look at the list of what's still out. When it says <em>Everything is back</em>, you're done.</li>
+</ol>
+<p>You don't need to choose “out” or “in”: ShowWise knows. If the item is out for this event, scanning it brings it back in; otherwise it goes out.</p>
+
+<h2>Gear that comes in boxes</h2>
+<p>Some things, like a crate of cables, have one label for the whole box rather than one per item.
+Scan the label on the box and type how many you're taking.</p>
+
+<h2>Mistakes and problems</h2>
+<ul>
+  <li><strong>Scanned the wrong thing?</strong> Press <span class="ui">Undo</span> straight away.</li>
+  <li><strong>Something's broken?</strong> Press <span class="ui">Report a problem</span>. See {{ see('fault-reports') }}.</li>
+  <li><strong>Just want to know what something is?</strong> Choose <span class="ui"><i class="fas fa-magnifying-glass"></i> Just look it up</span>,
+      then scan. It shows what the item is, where it is and its history, without checking anything in or out.</li>
+</ul>
+
+<h2>Warnings you might see</h2>
+<div class="hw-table-wrap"><table>
+  <tr><th>Message</th><th>What it means and what to do</th></tr>
+  <tr><td>Not on the pick list</td><td>This item isn't on the event's packing list. It still checks out; just make sure you really need it.</td></tr>
+  <tr><td>Reserved for another event</td><td>Someone else has booked this item for the same time. Check with them before taking it. See {{ see('gear-reservations') }}.</td></tr>
+  <tr><td>Out of use</td><td>It has been reported faulty and won't check out. Leave it, and pick another one.</td></tr>
+  <tr><td>In repair, retired, lost, or out on another event</td><td>ShowWise asks you to confirm before checking it out. Only say yes if you're sure.</td></tr>
+  <tr><td>Packed in a case</td><td>This item belongs in a road case. Put it back in its case, or scan the case instead. See {{ see('cases') }}.</td></tr>
+  <tr><td>Needs training</td><td>You're not signed off on this gear yet. Only use it with someone who is. See {{ see('training') }}.</td></tr>
+</table></div>
+
+<h2>What's still out</h2>
+<p>Once you've chosen an event, the page lists everything still out for it, and anything still out from events that have already finished.
+That's the list to chase at the end of a bump-out.</p>
+
+<h2>No signal in the venue?</h2>
+<p>Keep scanning. Scans made without a connection are saved on your phone and sent automatically when you're back online.
+Keep ShowWise open until they have gone.</p>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>The camera won't open.</summary>
+<div><p>Your phone may have blocked the camera for ShowWise. In your browser's settings for this site, allow the camera, then reload the page.
+On an iPhone, also check <em>Settings › Safari › Camera</em>.</p></div></details>
+<details class="hw-faq"><summary>It won't read the label.</summary>
+<div><p>Wipe the label, move a bit closer or further away, and make sure there's enough light. If the label is damaged, tell an admin so they can print a new one (see {{ see('qr-labels') }}).</p></div></details>
+<details class="hw-faq"><summary>I forgot to scan something out.</summary>
+<div><p>Scan it now for the right event. It's better late than never: the record shows who has it.</p></div></details>

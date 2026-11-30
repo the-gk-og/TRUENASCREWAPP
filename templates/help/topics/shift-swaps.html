@@ -1,0 +1,56 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Something came up and you can't do a shift you've already got? Don't just drop it: <strong>offer it as a swap</strong>.
+Someone else takes it, an admin says OK, and the shift moves to them. Until then it stays yours, so the show is never left without cover.</p>
+
+<h2>How a swap works</h2>
+<ol class="hw-steps">
+  <li><strong>You offer</strong> the shift, to anyone who is free or to people you choose.</li>
+  <li><strong>Someone takes it.</strong> ShowWise checks they're free at that time.</li>
+  <li><strong>An admin approves it.</strong> The shift moves to the new person, and they get their own reminder.</li>
+</ol>
+<p>If nobody takes it, or it isn't approved, by the time the shift starts, the offer ends and the shift is still yours.</p>
+
+<h2>Offering your shift</h2>
+<ol class="hw-steps">
+  <li>Open <strong>My schedule</strong> from the menu.</li>
+  <li>Find the shift and press <span class="ui"><i class="fas fa-right-left"></i> Offer swap</span>. (You can only offer shifts that haven't started.)</li>
+  <li>Under <strong>Who can take it</strong>, choose:
+    <ul>
+      <li><strong>Anyone who is free</strong>, or</li>
+      <li><strong>Only people I choose</strong>, then tick their names. People who already have something at that time are marked “has a clash”.</li>
+    </ul></li>
+  <li>Add a note if you like, such as “I'll swap for your Saturday”.</li>
+  <li>Press <span class="ui">Offer shift</span>.</li>
+</ol>
+<p>The shift now shows <em>Offered for swap</em>. Changed your mind? Press <span class="ui">Cancel swap</span> any time before it's approved.
+When someone takes it, it shows who claimed it and that it's waiting for approval.</p>
+{{ go('crew.my_schedule', 'Open My schedule', 'user-clock') }}
+
+<h2>Taking someone else's shift</h2>
+<ol class="hw-steps">
+  <li>Open <strong>My schedule</strong>. Shifts you can take are at the top, under <strong>Shifts up for grabs</strong>,
+      with who offered them and any note.</li>
+  <li>Press <span class="ui">Take this shift</span>.</li>
+  <li>It moves to <strong>Shifts you've claimed</strong>, marked <em>Awaiting approval</em>.</li>
+  <li>Once an admin approves it, it becomes one of your normal shifts.</li>
+</ol>
+<p>Changed your mind before it's approved? Press <span class="ui">Withdraw</span>. The shift goes back up for grabs.</p>
+<p>If ShowWise says you can't take it, it's usually because you already have a shift then or have marked yourself unavailable.</p>
+
+<h2>Approving swaps</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<p>Swaps waiting for you are at the top of <strong>My schedule</strong>, under <strong>Swaps to approve</strong>, showing who offered it and who wants it.</p>
+<ul>
+  <li>Press <span class="ui">Approve</span> to move the shift to the new person.</li>
+  <li>Press <span class="ui">Reject</span> to keep it with the person who offered it.</li>
+</ul>
+<p>When you approve, ShowWise checks again. If the new person now has a clash, or isn't signed off on a skill the shift needs,
+it tells you why and asks whether to <em>Approve anyway</em>.</p></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>Is my shift covered once someone takes it?</summary>
+<div><p>Not yet. It's still yours until an admin approves the swap. Keep planning to go until it disappears from your schedule.</p></div></details>
+<details class="hw-faq"><summary>I don't see the Offer swap button.</summary>
+<div><p>It only appears on shifts that haven't started yet and that you haven't declined. If it's already offered, you'll see <em>Cancel swap</em> instead.</p></div></details>
+<details class="hw-faq"><summary>Nobody has taken my shift and it's soon.</summary>
+<div><p>Tell the person running the event directly. They may be able to find someone, or give the shift to someone themselves.</p></div></details>

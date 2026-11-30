@@ -14,7 +14,7 @@
  *
  * Bump VERSION to throw away everything that was saved.
  */
-const VERSION = 'v1';
+const VERSION = 'v3';
 const STATIC = `showwise-static-${VERSION}`;
 const PAGES = `showwise-pages-${VERSION}`;
 const OFFLINE_URL = '/offline';
@@ -66,11 +66,23 @@ async function page(request) {
   }
 }
 
+// Our own files carry a fingerprint (?v=…) that changes whenever the file does, so a new
+// version is a new URL and is fetched straight away. Older copies of the same file are dropped.
+async function forgetOlder(cache, request) {
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !url.searchParams.has('v')) return;
+  for (const old of await cache.keys(request, { ignoreSearch: true })) {
+    if (old.url !== request.url) await cache.delete(old);
+  }
+}
+
 async function staticFile(request) {
   const cache = await caches.open(STATIC);
   const hit = await cache.match(request);
   const refresh = fetch(request).then((res) => {
-    if (res.ok || res.type === 'opaque') cache.put(request, res.clone()).catch(() => {});
+    if (res.ok || res.type === 'opaque') {
+      cache.put(request, res.clone()).then(() => forgetOlder(cache, request)).catch(() => {});
+    }
     return res;
   });
   if (hit) { refresh.catch(() => {}); return hit; }
@@ -84,7 +96,7 @@ self.addEventListener('fetch', (event) => {
   const sameOrigin = url.origin === self.location.origin;
 
   if (request.mode === 'navigate' && sameOrigin) {
-    if (/^\/(logout|__dev\/logout)\b/.test(url.pathname)) { event.waitUntil(forgetPages()); return; }
+    if (/^\/(logout|__dev\/logout)\b/.test(url.pathname)) { event.waitUntil(Promise.all([forgetPages(), stopPush()])); return; }
     if (/^\/(login|signup|password|sw\.js)/.test(url.pathname)) return;
     event.respondWith(page(request));
     return;
@@ -117,4 +129,36 @@ self.addEventListener('message', (event) => {
       }
     })());
   }
+});
+
+// --- Web Push -------------------------------------------------------------
+// The server sends {title, body, url, tag}. Tapping opens (or focuses) that page.
+// On logout this device stops getting pushes, so the next person on a shared phone doesn't.
+async function stopPush() {
+  try { const s = await self.registration.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
+}
+
+self.addEventListener('push', (event) => {
+  let msg = {};
+  try { msg = event.data ? event.data.json() : {}; } catch (e) { msg = { body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(msg.title || 'ShowWise', {
+    body: msg.body || '',
+    tag: msg.tag || undefined,
+    icon: '/static/favicon/android-chrome-192x192.png',
+    badge: '/static/favicon/favicon-96x96.png',
+    data: { url: msg.url || '/dashboard' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data || {}).url || '/dashboard', self.location.origin);
+  if (target.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const same = wins.find((w) => new URL(w.url).pathname === target.pathname);
+    if (same) return same.focus();
+    if (wins[0] && 'navigate' in wins[0]) { await wins[0].navigate(target.href); return wins[0].focus(); }
+    return self.clients.openWindow(target.href);
+  })());
 });

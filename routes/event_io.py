@@ -1,7 +1,7 @@
 """
 routes/event_io.py
 ==================
-Import / export for an event's schedule and run list, plus PDF / photo uploads.
+Import / export for an event's schedule and running order, plus PDF / photo uploads.
 
 Spreadsheets (CSV or Excel .xlsx)
 ---------------------------------
@@ -14,12 +14,12 @@ Spreadsheets (CSV or Excel .xlsx)
 
 PDF / photo attachments
 -----------------------
-* Attached to the schedule or the run list and shown as a gallery on the event.
+* Attached to the schedule or the running order and shown as a gallery on the event.
 * Photos are checked, auto-rotated, shrunk and given a thumbnail; PDFs are
   checked and stored as-is.  Files get random names on disk.
 
 Who can do what: any crew member can download templates, export and view
-files.  Admins (the same people who can edit the schedule and run list) import,
+files.  Admins (the same people who can edit the schedule and running order) import,
 upload and delete.
 """
 
@@ -53,7 +53,8 @@ MAX_PIXELS = 60_000_000
 MAX_SIDE = 2400
 THUMB_SIDE = 400
 MAX_PROBLEMS_SHOWN = 25
-CUES = ['Lighting', 'Sound', 'Video', 'Stage', 'Fly', 'Pyro', 'Spot', 'Other']
+TYPES = ['Band', 'Act', 'Song', 'Changeover', 'Interval', 'Speech', 'Other']
+SONG_TYPES = {'song', 'track', 'number', 'tune'}     # a row of this type goes in the set of the act above it
 
 # key, header shown to the user, column width
 KINDS = {
@@ -63,9 +64,10 @@ KINDS = {
         'required': ('time', 'title'),
     },
     'run': {
-        'label': 'Run list', 'sheet': 'Run list', 'slug': 'run-list',
-        'columns': [('title', 'Title', 36), ('duration', 'Duration', 14), ('cue_type', 'Cue type', 16),
-                    ('description', 'Description', 50), ('notes', 'Notes', 40)],
+        'label': 'Running order', 'sheet': 'Running order', 'slug': 'running-order',
+        'columns': [('title', 'Title', 36), ('duration', 'Length', 14), ('kind', 'Type', 16),
+                    ('description', 'Description', 50), ('notes', 'Notes', 40),
+                    ('performers', 'Performers', 30), ('equipment', 'Equipment', 36)],
         'required': ('title',),
     },
 }
@@ -75,15 +77,22 @@ ALIASES = {
     'schedule': {
         'date': {'date', 'day'},
         'time': {'time', 'start', 'start time', 'when', 'at'},
-        'title': {'title', 'what happens', 'item', 'name', 'activity', 'event'},
-        'description': {'description', 'details', 'detail', 'desc', 'notes', 'note'},
+        'title': {'title', 'what happens', 'item', 'name', 'activity', 'event', 'song', 'band', 'act',
+                  'session', 'slot', 'what', 'performance'},
+        'description': {'description', 'details', 'detail', 'desc', 'notes', 'note', 'musicians', 'musos',
+                        'crew', 'who', 'people', 'performers', 'students'},
     },
     'run': {
-        'title': {'title', 'item', 'name', 'what'},
-        'duration': {'duration', 'length', 'dur', 'running time'},
-        'cue_type': {'cue type', 'cue', 'type', 'department', 'dept'},
+        'title': {'title', 'item', 'name', 'what', 'act', 'song', 'band', 'band name', 'piece', 'group',
+                  'performance', 'segment'},
+        'duration': {'duration', 'length', 'dur', 'running time', 'set length', 'timing', 'mins', 'minutes'},
+        'kind': {'type', 'kind', 'cue type', 'cue', 'department', 'dept', 'segment'},
         'description': {'description', 'details', 'detail', 'desc'},
-        'notes': {'notes', 'note', 'comments', 'comment'},
+        'notes': {'notes', 'note', 'comments', 'comment', 'tuning', 'tuning or other', 'other'},
+        'performers': {'performers', 'performer', 'students', 'who', 'cast', 'artists', 'members', 'people',
+                       'musicians', 'musos', 'instruments'},
+        'equipment': {'equipment', 'equipment requirements', 'requirements', 'needs', 'tech', 'gear',
+                      'technical requirements'},
     },
 }
 
@@ -242,7 +251,7 @@ def _read_xlsx(data: bytes, kind: str) -> list[list]:
         raise ApiError('Couldn\'t open that spreadsheet. Save it as .xlsx or .csv and try again.')
     try:
         names = wb.sheetnames
-        preferred = [n for n in names if _norm(n) in (_norm(KINDS[kind]['sheet']), 'schedule', 'run list',
+        preferred = [n for n in names if _norm(n) in (_norm(KINDS[kind]['sheet']), 'schedule', 'run list', 'running order',
                                                        'run sheet', 'runsheet', 'run')]
         ordered = preferred + [n for n in names if n not in preferred and _norm(n) != 'instructions']
         for name in ordered or names:
@@ -258,6 +267,35 @@ def _read_xlsx(data: bytes, kind: str) -> list[list]:
         wb.close()
 
 
+def _read_docx(data: bytes, kind: str) -> list[list]:
+    """The first table in a Word document that has a header row we recognise, as rows of cells
+    (a cell's paragraphs joined by line breaks). Read straight from the XML: no macros, no network."""
+    import html as _html
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if sum(i.file_size for i in z.infolist()) > 60 * 1024 * 1024:
+                raise ApiError('That document is too large to import')
+            xml = z.read('word/document.xml').decode('utf-8', errors='replace')
+    except (zipfile.BadZipFile, KeyError):
+        raise ApiError("That doesn't look like a Word .docx file. Save it as .docx (or as a spreadsheet) and try again.")
+
+    def cell_text(tc: str) -> str:
+        out = []
+        for p in re.findall(r'<w:p[ >].*?</w:p>|<w:p/>', tc, re.S):
+            p = re.sub(r'<w:(?:tab|br|cr)\b[^>]*/>', lambda m: '\n' if 'tab' not in m.group(0) else ' ', p)
+            p = re.sub(r'<w:t(?:\s[^>]*)?>([^<]*)</w:t>|<[^>]+>', lambda m: m.group(1) or ('\n' if m.group(0) == '\n' else ''), p)
+            out.append(_html.unescape(p).strip())
+        return '\n'.join(x for x in out if x)
+
+    for tbl in re.findall(r'<w:tbl>.*?</w:tbl>', xml, re.S):
+        rows = [[cell_text(tc) for tc in re.findall(r'<w:tc>.*?</w:tc>', tr, re.S)]
+                for tr in re.findall(r'<w:tr[ >].*?</w:tr>', tbl, re.S)][:MAX_SCAN_ROWS]
+        if _find_header(kind, rows)[0] is not None:
+            return rows
+    raise ApiError(_no_header_message(kind) if '<w:tbl>' in xml
+                   else 'That document has no table in it. Put the list in a table (or a spreadsheet) and try again.')
+
+
 def _norm(v) -> str:
     return re.sub(r'[\s_\-]+', ' ', str(v or '').strip().lower().rstrip('*').strip())
 
@@ -268,8 +306,44 @@ def _no_header_message(kind: str) -> str:
             f'Download the template to see the layout.')
 
 
+def _loose_header(kind: str, row: list, need_required: bool = True) -> dict | None:
+    """Headings people write themselves: "Band Name, Piece and Artist", "Musicians/Crew",
+    "Students, instruments and tech". Each cell goes to the first field one of whose names
+    appears in it as a word or phrase. Only a row that reads like headings counts: no digits,
+    short cells, and at least two of them recognised."""
+    cells = [(ci, _norm(c)) for ci, c in enumerate(row) if _norm(c)]
+    if len(cells) < 2 or any(re.search(r'\d', h) or len(h) > 60 for _, h in cells):
+        return None
+    cols = {}
+    for ci, h in cells:
+        words = set(re.findall(r'[a-z]+', h))
+        for key, names in ALIASES[kind].items():
+            if key not in cols and any((n in words) if ' ' not in n else (n in h) for n in names):
+                cols[key] = ci
+                break
+    if not need_required:
+        return cols
+    if len(cols) < 2 or len(cols) * 2 < len(cells) or not all(r in cols for r in KINDS[kind]['required']):
+        return None
+    return cols
+
+
 def _find_header(kind: str, rows: list[list]):
     """(index of header row, {field: column index}) or (None, None)."""
+    idx, cols = _exact_header(kind, rows)
+    if idx is not None:                       # "Time | Song | Musicians/Crew": add the loosely named ones
+        loose = _loose_header(kind, rows[idx], need_required=False) or {}
+        for key, ci in loose.items():
+            if key not in cols and ci not in cols.values():
+                cols[key] = ci
+        return idx, cols
+    for idx, row in enumerate(rows[:20]):
+        if (cols := _loose_header(kind, row)):
+            return idx, cols
+    return None, None
+
+
+def _exact_header(kind: str, rows: list[list]):
     for idx, row in enumerate(rows[:20]):
         cols = {}
         for ci, cell in enumerate(row):
@@ -297,12 +371,14 @@ def _read_upload(kind: str):
         raise ApiError('Old .xls files aren\'t supported. In Excel choose Save As, then .xlsx or .csv.')
     if name.endswith(('.xlsx', '.xlsm')):
         return _read_xlsx(data, kind)
+    if name.endswith('.docx'):
+        return _read_docx(data, kind)
     if name.endswith(('.csv', '.txt', '.tsv')):
         rows = _read_csv(data)
         if _find_header(kind, rows)[0] is None:
             raise ApiError(_no_header_message(kind))
         return rows
-    raise ApiError('Import a .xlsx or .csv file')
+    raise ApiError('Import a spreadsheet (.xlsx or .csv) or a Word document (.docx) with a table')
 
 
 # ---------------------------------------------------------------------------
@@ -322,6 +398,67 @@ def _is_example(title: str) -> bool:
     return title.lower().rstrip().endswith('(example)')
 
 
+def _clock(t: time) -> str:
+    return f"{t.hour % 12 or 12}:{t.minute:02d} {'am' if t.hour < 12 else 'pm'}"
+
+
+_T = r'\d{1,2}(?:[:.]\d{2})?'
+_AMPM = r'[ap]\.?\s*m\.?'
+
+
+def _time_range(v):
+    """A Time cell that may be a range or have words after it -> (start, end time or None, words).
+
+    "10:30-10:40am" starts 10:30 am; "11:50-12.00pm" starts 11:50 am (not pm: that is after the
+    end); "12:45pm onwards for warm-ups" starts 12:45 pm, and "Warm-ups" can be the title."""
+    if not isinstance(v, str):
+        return v, None, ''
+    s = v.strip()
+    m = re.match(rf'^({_T})\s*({_AMPM})?\s*(?:[-–—]|to)\s*({_T})\s*({_AMPM})?\s*(.*)$', s, re.I | re.S)
+    if m:
+        s1, m1, s2, m2, rest = m.groups()
+        end = _parse_time_str(s2 + (f' {m2}' if m2 else ''))
+        if m1:
+            start = _parse_time_str(f'{s1} {m1}')
+        elif m2:
+            start = _parse_time_str(f'{s1} {m2}')
+            if start > end:                                     # 11:50 "pm" would be after 12:00 pm
+                other = 'AM' if 'p' in m2.lower() else 'PM'
+                start = _parse_time_str(f'{s1} {other}')
+        else:
+            start = _parse_time_str(s1)
+        return start, end, _tidy_words(rest)
+    m = re.match(rf'^({_T}(?:\s*{_AMPM})?)\s+(?!{_AMPM}(?:\W|$))([^\d].*)$', s, re.I | re.S)
+    if m:
+        return m.group(1), None, _tidy_words(m.group(2))
+    return v, None, ''
+
+
+def _tidy_words(text: str) -> str:
+    text = re.sub(r'^(?:onwards|on|from|until)\b\s*(?:for\b\s*)?', '', (text or '').strip(), flags=re.I).strip(' -–:')
+    return text[:1].upper() + text[1:]
+
+
+def _duration_text(v) -> str:
+    """A length: "3.23" (or the number 3.23 Excel made of it) means 3 min 23 s."""
+    if isinstance(v, float) and not v.is_integer():
+        v = f'{v:.2f}'.rstrip('0') if v < 1000 else str(v)
+    s = _text(v)
+    m = re.fullmatch(r'(\d{1,3})\.(\d{1,2})', s)
+    if m and int(m.group(2).ljust(2, '0')) < 60:
+        return f'{m.group(1)}:{m.group(2).ljust(2, "0")}'
+    return s
+
+
+def _act_lines(title: str) -> list[str]:
+    """An act's cell, split into the act and its songs (see running_order.parse_table)."""
+    from services.running_order import SONG_MARK, _clean_title, _lines
+    lines = _lines(title)
+    if len(lines) < 2:
+        return [title]
+    return [_clean_title(lines[0]) or lines[0]] + [t for t in (SONG_MARK.sub('', x) for x in lines[1:]) if t]
+
+
 def _build(kind: str, rows: list[list], event: Event):
     """Return (records, problems).  records are payload dicts ready for the models."""
     h_idx, cols = _find_header(kind, rows)
@@ -332,24 +469,38 @@ def _build(kind: str, rows: list[list], event: Event):
         title = _text(_cell(row, cols, 'title'))
         if _is_example(title):
             continue
+        songs = []
         try:
             if kind == 'schedule':
+                start, until, rest = _time_range(_cell(row, cols, 'time'))
+                title = title or rest
                 if not title:
                     raise ApiError('Title is required')
-                when = _when(_cell(row, cols, 'date'), _cell(row, cols, 'time'), event)
+                when = _when(_cell(row, cols, 'date'), start, event)
+                desc = _text(_cell(row, cols, 'description'))
+                if until is not None:
+                    desc = f'Until {_clock(until)}' + (f'\n{desc}' if desc else '')
                 payload = _schedule_payload({
                     'title': title,
                     'scheduled_time': when.isoformat(timespec='minutes'),
-                    'description': _text(_cell(row, cols, 'description')),
+                    'description': desc,
                 })
             else:
+                lines = _act_lines(title)
+                if len(lines) > 1:                       # "Killer Queens" then its song(s) in one cell
+                    title, songs = lines[0], lines[1:]
                 payload = _run_payload({
                     'title': title,
                     'description': _text(_cell(row, cols, 'description')),
-                    'duration': _text(_cell(row, cols, 'duration')),
-                    'cue_type': _text(_cell(row, cols, 'cue_type')),
+                    'duration': _duration_text(_cell(row, cols, 'duration')),
+                    'kind': _text(_cell(row, cols, 'kind')),
                     'notes': _text(_cell(row, cols, 'notes')),
+                    'performers': _text(_cell(row, cols, 'performers')),
+                    'equipment': _text(_cell(row, cols, 'equipment')),
                 })
+                if payload['kind'].strip().lower() in SONG_TYPES:
+                    payload['kind'], payload['_song'] = '', True
+                    songs = []
         except ApiError as e:
             problems.append({'row': offset, 'message': e.message})
             continue
@@ -357,6 +508,7 @@ def _build(kind: str, rows: list[list], event: Event):
             problems.append({'row': offset, 'message': str(e)})
             continue
         records.append(payload)
+        records += [{**_run_payload({'title': t}), '_song': True} for t in songs]
         if len(records) > MAX_IMPORT_ROWS:
             raise ApiError(f'Too many rows - the limit is {MAX_IMPORT_ROWS} per import')
     return records, problems
@@ -396,9 +548,18 @@ def import_rows(event_id, kind):
         if mode == 'replace':
             replaced = CrewRunItem.query.filter_by(event_id=event_id).delete(synchronize_session=False)
         else:
-            start = db.session.query(db.func.max(CrewRunItem.order_number)).filter_by(event_id=event_id).scalar() or 0
-        for i, rec in enumerate(records, start=1):
-            db.session.add(CrewRunItem(event_id=event_id, order_number=start + i, **rec))
+            start = db.session.query(db.func.max(CrewRunItem.order_number)).filter_by(
+                event_id=event_id).filter(CrewRunItem.parent_id.is_(None)).scalar() or 0
+        act, n, sn = None, start, 0
+        for rec in records:
+            if rec.pop('_song', False) and act is not None:      # a song: into the set of the act above
+                sn += 1
+                db.session.add(CrewRunItem(event_id=event_id, parent_id=act.id, order_number=sn, **rec))
+                continue
+            n, sn = n + 1, 0
+            act = CrewRunItem(event_id=event_id, order_number=n, **rec)
+            db.session.add(act)
+            db.session.flush()
     db.session.commit()
     return jsonify({'success': True, 'imported': len(records), 'replaced': replaced})
 
@@ -429,9 +590,12 @@ def _example_rows(kind: str, event: Event) -> list[list]:
             [None, time(18, 0), 'Show start (example)', 'Leave Date blank to use the event\'s day.'],
         ]
     return [
-        ['Walk-in (example)', '', 'Sound', 'Playlist 1 at -12 dB'],
-        ['Opening video (example)', '2 min', 'Video', 'Play from Q-Lab, cue 1', 'Wait for MC to finish'],
-        ['Blackout (example)', '', 'Lighting', 'Cue 12 - snap to black'],
+        ['The Openers (example)', '30 min', 'Band', 'Support act', 'Own drum kit', 'Sam, Alex, Jo',
+         '2 vocal mics\nBass amp'],
+        ['First Song (example)', '4:00', 'Song', '', ''],
+        ['Second Song (example)', '3:30', 'Song', '', 'Acoustic guitar'],
+        ['Changeover (example)', '15 min', 'Changeover', '', ''],
+        ['Headliner (example)', '60 min', 'Band', '', ''],
     ]
 
 
@@ -469,9 +633,9 @@ def _xlsx(kind: str, event: Event, rows: list[list], *, template: bool) -> io.By
                 c.number_format = 'dd/mm/yyyy'
             elif key == 'time':
                 c.number_format = 'hh:mm'
-            elif key in ('duration', 'cue_type'):
+            elif key in ('duration', 'kind'):
                 c.number_format = '@'
-            if key in ('description', 'notes'):
+            if key in ('description', 'notes', 'performers', 'equipment'):
                 c.alignment = Alignment(wrap_text=True, vertical='top')
             else:
                 c.alignment = Alignment(vertical='top')
@@ -482,14 +646,14 @@ def _xlsx(kind: str, event: Event, rows: list[list], *, template: bool) -> io.By
     last = max(len(rows) + 1, 1)
     for r in range(last + 1, last + 201):
         for ci, key in enumerate(keys, start=1):
-            if key in ('duration', 'cue_type', 'title'):
+            if key in ('duration', 'kind', 'title'):
                 ws.cell(row=r, column=ci).number_format = '@'
             elif key == 'date':
                 ws.cell(row=r, column=ci).number_format = 'dd/mm/yyyy'
             elif key == 'time':
                 ws.cell(row=r, column=ci).number_format = 'hh:mm'
     if kind == 'run':
-        dv = DataValidation(type='list', formula1='"' + ','.join(CUES) + '"', allow_blank=True,
+        dv = DataValidation(type='list', formula1='"' + ','.join(TYPES) + '"', allow_blank=True,
                             showErrorMessage=False)
         ws.add_data_validation(dv)
         dv.add(f'C2:C{last + 200}')
@@ -513,12 +677,13 @@ def _xlsx(kind: str, event: Event, rows: list[list], *, template: bool) -> io.By
             lines = [
                 f'{spec["label"]} import - {event.title}',
                 '',
-                'Fill in the "Run list" sheet, save, then use Import on the event page.',
+                'Fill in the "Running order" sheet, save, then use Import on the event page.',
                 '',
-                'The run order is the order of the rows.',
+                'The running order is the order of the rows: each act (a band, a changeover, the interval)',
+                'followed by its songs. A row whose Type is "Song" goes in the set of the act above it.',
                 'Title (required): up to 200 characters.',
-                'Duration (optional): free text, e.g. "5 min".',
-                'Cue type (optional): pick from the list or type your own, e.g. Lighting, Sound, Video.',
+                'Length (optional): e.g. "30 min", "1h 15" or "3:45" (minutes:seconds, for a song).',
+                'Type (optional): pick from the list or type your own, e.g. Band, Changeover, Interval, Song.',
                 'Description (optional): Markdown works.  Notes (optional): plain text.',
             ]
         lines += ['',
@@ -561,9 +726,10 @@ def _current_rows(kind: str, event_id: int) -> list[list]:
             EventSchedule.scheduled_time, EventSchedule.id).all()
         return [[s.scheduled_time.date(), s.scheduled_time.time().replace(second=0, microsecond=0),
                  s.title, s.description or ''] for s in items]
-    items = CrewRunItem.query.filter_by(event_id=event_id).order_by(
-        CrewRunItem.order_number, CrewRunItem.id).all()
-    return [[r.title, r.duration or '', r.cue_type or '', r.description or '', r.notes or ''] for r in items]
+    from services.running_order import sequence
+    return [[r.title, r.duration or '', 'Song' if r.parent_id else (r.kind or ''), r.description or '', r.notes or '',
+             r.performers or '', r.equipment or '']
+            for r in sequence(event_id)]
 
 
 def _send(buf: io.BytesIO, fmt: str, filename: str):
@@ -715,7 +881,7 @@ def upload_attachments(event_id):
     event = Event.query.get_or_404(event_id)
     target = request.form.get('target', '')
     if target not in KINDS:
-        raise ApiError('Choose whether the file is for the schedule or the run list')
+        raise ApiError('Choose whether the file is for the schedule or the running order')
     files = [f for f in request.files.getlist('files') + request.files.getlist('file') if f and f.filename]
     if not files:
         raise ApiError('Choose a PDF or photo to upload')

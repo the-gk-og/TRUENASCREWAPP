@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+{% block title %}QR label sheets — ShowWise{% endblock %}
+
+{% block content %}
+<style>
+    .lbl-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+    @media (max-width: 900px) { .lbl-grid { grid-template-columns: minmax(0, 1fr); } }
+    .lbl-src { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .9rem; }
+    .lbl-src label { display: inline-flex; align-items: center; gap: .35rem; padding: .4rem .7rem; border: 1px solid var(--border, #ccc);
+                     border-radius: 999px; cursor: pointer; font-size: .9rem; }
+    .lbl-src input { accent-color: var(--primary, #4f46e5); }
+    .lbl-src label:has(input:checked) { border-color: var(--primary, #4f46e5); font-weight: 600; }
+    .lbl-pane[hidden] { display: none; }
+    .lbl-list { max-height: 26rem; overflow: auto; border: 1px solid var(--border, #ddd); border-radius: 8px; }
+    .lbl-type { border-bottom: 1px solid var(--border, #eee); padding: .45rem .7rem; }
+    .lbl-type:last-child { border-bottom: 0; }
+    .lbl-row { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+    .lbl-row label { display: flex; align-items: center; gap: .5rem; min-width: 0; flex: 1; cursor: pointer; }
+    .lbl-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lbl-units { display: flex; flex-wrap: wrap; gap: .3rem .8rem; padding: .35rem 0 .1rem 1.6rem; }
+    .lbl-units label { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; cursor: pointer; }
+    .lbl-done { font-size: .75rem; color: var(--text-secondary, #666); }
+    .lbl-opts { display: grid; gap: .8rem; }
+    .lbl-two { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+    .lbl-checks label { display: flex; gap: .45rem; align-items: center; margin: .25rem 0; cursor: pointer; }
+    .lbl-sum { padding: .7rem .8rem; border-radius: 8px; background: var(--bg-secondary, rgba(0,0,0,.04)); font-size: .9rem; }
+    .lbl-sum code { font-size: .8rem; }
+    .lbl-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+</style>
+<div class="gear">
+    <a class="sw-crumb" href="{{ url_for('equipment.equipment_manage') }}"><i class="fas fa-arrow-left"></i> Manage equipment</a>
+    <header class="sw-head">
+        <div>
+            <h1>QR label sheets</h1>
+            <p>Print sticker sheets of QR labels for gear, kits and road cases. They scan on the Scan gear page and the scan station.</p>
+        </div>
+    </header>
+
+    <form id="lblForm" method="post" action="{{ url_for('labels.labels_pdf') }}" target="_blank" class="lbl-grid">
+        <section class="card">
+            <div class="card-header"><h2 class="card-title"><i class="fas fa-list-check"></i> What to label</h2></div>
+            <div class="lbl-src" role="radiogroup" aria-label="What to label">
+                <label><input type="radio" name="source" value="picked" checked> Pick items</label>
+                <label><input type="radio" name="source" value="category"> A whole category</label>
+                <label><input type="radio" name="source" value="case"> A kit or road case</label>
+                <label><input type="radio" name="source" value="unlabelled"> Everything not labelled yet ({{ unlabelled }})</label>
+            </div>
+
+            <div class="lbl-pane" data-pane="picked">
+                <div class="gear-manage-tools" style="display:flex;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap">
+                    <input type="search" id="lblFilter" class="sw-input" placeholder="Filter by name, code or category…" autocomplete="off" aria-label="Filter" style="flex:1;min-width:12rem">
+                    <button type="button" class="btn btn-secondary btn-sm" id="lblAll">Tick all shown</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="lblNone">Clear</button>
+                </div>
+                <div class="lbl-list" id="lblList">
+                    {% for t in items %}
+                    <div class="lbl-type" data-q="{{ (t.name ~ ' ' ~ t.code ~ ' ' ~ t.category ~ ' ' ~ (t.units|map(attribute='code')|join(' ')))|lower }}">
+                        <div class="lbl-row">
+                            <label>
+                                {% if t.individual %}
+                                <input type="checkbox" data-all="{{ t.id }}" aria-label="All items of {{ t.name }}">
+                                {% else %}
+                                <input type="checkbox" name="type_ids" value="{{ t.id }}">
+                                {% endif %}
+                                <span class="nm"><strong>{{ t.name }}</strong> <code>{{ t.code }}</code>
+                                    {% if t.is_case %}<span class="sw-chip plain">case</span>{% endif %}
+                                    {% if t.category %}<span class="sw-muted"> · {{ t.category }}</span>{% endif %}</span>
+                            </label>
+                            {% if t.individual %}
+                            <label style="flex:none;font-size:.8rem" title="One label for the whole set, for a shelf or box">
+                                <input type="checkbox" name="type_ids" value="{{ t.id }}"> group label</label>
+                            {% elif t.labelled %}<span class="lbl-done">printed</span>{% endif %}
+                        </div>
+                        {% if t.individual and t.units %}
+                        <div class="lbl-units">
+                            {% for u in t.units %}
+                            <label><input type="checkbox" name="unit_ids" value="{{ u.id }}" data-type="{{ t.id }}"><code>{{ u.code }}</code>{% if u.labelled %}<span class="lbl-done">✓</span>{% endif %}</label>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% else %}
+                    <div class="sw-blank"><strong>No equipment yet</strong>Add some on the Manage equipment page.</div>
+                    {% endfor %}
+                </div>
+                <p class="sw-hint" style="margin-top:.5rem">✓ means a label has been printed for it before.</p>
+            </div>
+
+            <div class="lbl-pane" data-pane="category" hidden>
+                <label class="sw-label" for="lblCat">Category</label>
+                <select id="lblCat" name="category" class="sw-input">
+                    {% for cat, n in categories %}
+                    <option value="{{ cat }}">{{ 'No category' if cat == '__none__' else cat }} ({{ n }})</option>
+                    {% endfor %}
+                </select>
+                <p class="sw-hint">Every item in the category gets its own label; things only counted in bulk get one label for the lot.</p>
+            </div>
+
+            <div class="lbl-pane" data-pane="case" hidden>
+                {% if cases %}
+                <label class="sw-label" for="lblCase">Kit or road case</label>
+                <select id="lblCase" name="case_id" class="sw-input">
+                    {% for c in cases %}
+                    <option value="{{ c.id }}">{{ c.code }} · {{ c.name }} ({{ c.count }} item{{ '' if c.count == 1 else 's' }} inside)</option>
+                    {% endfor %}
+                </select>
+                <p class="sw-hint">Prints the case's own label, then one for everything packed in it. Pick the road case size for a big case label.</p>
+                {% else %}
+                <div class="sw-blank"><strong>No kits or road cases yet</strong>Mark an equipment type as a road case to pack items into it.</div>
+                {% endif %}
+            </div>
+
+            <div class="lbl-pane" data-pane="unlabelled" hidden>
+                <p>Every item, and every bulk-counted type, that has never been on a printed label sheet ({{ unlabelled }}).</p>
+            </div>
+        </section>
+
+        <section class="card lbl-opts">
+            <div class="card-header"><h2 class="card-title"><i class="fas fa-print"></i> Sheet and print</h2></div>
+            <div>
+                <label class="sw-label" for="lblSheet">Label size</label>
+                <select id="lblSheet" name="sheet" class="sw-input">
+                    {% for s in sheets %}<option value="{{ s.key }}" data-hint="{{ s.hint }}" data-per="{{ s.per_page }}">{{ s.name }}</option>{% endfor %}
+                </select>
+                <p class="sw-hint" id="lblSheetHint"></p>
+            </div>
+            <div class="lbl-checks">
+                <span class="sw-label">On each label</span>
+                <label><input type="checkbox" checked disabled> QR code and the item's code</label>
+                <input type="hidden" name="show_name" value="0"><label><input type="checkbox" name="show_name" value="1" checked> Item name</label>
+                <label><input type="checkbox" name="show_category" value="1"> Category</label>
+                <label><input type="checkbox" name="show_property" value="1" id="lblPropOn" {{ 'checked' if org_name }}> "Property of" line</label>
+                <input type="text" name="property_text" id="lblProp" class="sw-input" maxlength="80" value="{{ 'Property of ' ~ org_name if org_name else 'Property of ' }}" aria-label="Property of text">
+            </div>
+            <div>
+                <label class="sw-label" for="lblQr">QR code holds</label>
+                <select id="lblQr" name="qr_content" class="sw-input">
+                    <option value="link">A link (a phone camera opens the item's page)</option>
+                    <option value="code">Just the code (a smaller, easier-to-read QR for tiny labels)</option>
+                </select>
+            </div>
+            <div class="lbl-two">
+                <div>
+                    <label class="sw-label" for="lblSkip">Labels already used</label>
+                    <input type="number" id="lblSkip" name="skip" class="sw-input" min="0" max="200" value="0">
+                </div>
+                <div></div>
+                <div>
+                    <label class="sw-label" for="lblOx">Nudge right (mm)</label>
+                    <input type="number" id="lblOx" name="offset_x" class="sw-input" min="-10" max="10" step="0.5" value="0">
+                </div>
+                <div>
+                    <label class="sw-label" for="lblOy">Nudge down (mm)</label>
+                    <input type="number" id="lblOy" name="offset_y" class="sw-input" min="-10" max="10" step="0.5" value="0">
+                </div>
+            </div>
+            <p class="sw-hint" style="margin:0">Skip labels already peeled off a part-used sheet. Use the nudges if your printer prints a little off; check first with the alignment page on plain paper held against a sheet.</p>
+            <div class="lbl-checks">
+                <label><input type="checkbox" name="outline" value="1"> Draw label edges (for a test on plain paper)</label>
+                <input type="hidden" name="mark_printed" value="0"><label><input type="checkbox" name="mark_printed" value="1" checked> Mark these as labelled</label>
+            </div>
+            <div class="lbl-sum" id="lblSum" aria-live="polite">Choose what to label.</div>
+            <div class="lbl-actions">
+                <button type="submit" class="btn btn-primary" id="lblGo"><i class="fas fa-file-pdf"></i> Open PDF to print</button>
+                <a class="btn btn-secondary" id="lblTest" target="_blank" href="{{ url_for('labels.labels_test_page') }}"><i class="fas fa-ruler-combined"></i> Alignment test page</a>
+            </div>
+            <p class="sw-hint" style="margin:0">Print at <strong>Actual size / 100%</strong>, not "Fit to page", or the labels won't line up.</p>
+        </section>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+    const $ = (s, el = document) => el.querySelector(s);
+    const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+    const form = $('#lblForm');
+    const PRE = {{ preselect | tojson }};
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    const source = () => ($('input[name=source]:checked') || {}).value;
+    function showPane() {
+        const s = source();
+        $$('.lbl-pane').forEach((p) => {
+            p.hidden = p.dataset.pane !== s;
+            // only the visible choice is sent
+            $$('input, select', p).forEach((el) => { if (el.name) el.disabled = p.hidden; });
+        });
+        refresh();
+    }
+
+    // "all items of this type" box follows its item boxes
+    function syncAll(typeId) {
+        const boxes = $$(`input[name=unit_ids][data-type="${typeId}"]`);
+        const all = $(`input[data-all="${typeId}"]`);
+        if (!all) return;
+        const n = boxes.filter((b) => b.checked).length;
+        all.checked = n > 0 && n === boxes.length;
+        all.indeterminate = n > 0 && n < boxes.length;
+    }
+    form.addEventListener('change', (e) => {
+        const t = e.target;
+        if (t.name === 'source') return showPane();
+        if (t.dataset.all) $$(`input[name=unit_ids][data-type="${t.dataset.all}"]`).forEach((b) => { b.checked = t.checked; });
+        if (t.dataset.type) syncAll(t.dataset.type);
+        if (t.id === 'lblSheet') sheetHint();
+        refresh();
+    });
+    form.addEventListener('input', (e) => { if (e.target.type === 'number') refresh(); });
+
+    $('#lblFilter').addEventListener('input', (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        $$('.lbl-type').forEach((row) => { row.hidden = q && !row.dataset.q.includes(q); });
+    });
+    $('#lblAll').addEventListener('click', () => {
+        $$('.lbl-type:not([hidden])').forEach((row) => {
+            const all = $('input[data-all]', row);
+            if (all) { all.checked = true; $$('input[name=unit_ids]', row).forEach((b) => { b.checked = true; }); syncAll(all.dataset.all); }
+            else $$('input[name=type_ids]', row).forEach((b) => { b.checked = true; });
+        });
+        refresh();
+    });
+    $('#lblNone').addEventListener('click', () => {
+        $$('#lblList input[type=checkbox]').forEach((b) => { b.checked = false; b.indeterminate = false; });
+        refresh();
+    });
+
+    function sheetHint() {
+        const o = $('#lblSheet').selectedOptions[0];
+        $('#lblSheetHint').textContent = o.dataset.hint;
+        $('#lblSkip').max = Number(o.dataset.per) - 1;
+        // tiny labels read far better with just the code in the QR
+        if (o.value === 'l7651' || o.value === 'cable') $('#lblQr').value = 'code';
+        updateTest();
+    }
+    function updateTest() {
+        const p = new URLSearchParams({ sheet: $('#lblSheet').value, offset_x: $('#lblOx').value || 0, offset_y: $('#lblOy').value || 0 });
+        $('#lblTest').href = `{{ url_for('labels.labels_test_page') }}?${p}`;
+    }
+    $('#lblPropOn').addEventListener('change', (e) => { $('#lblProp').disabled = !e.target.checked; });
+    $('#lblProp').disabled = !$('#lblPropOn').checked;
+
+    let timer, seq = 0;
+    function refresh() {
+        updateTest();
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+            const mine = ++seq;
+            const body = new FormData(form);
+            const r = await fetch('{{ url_for("labels.labels_preview") }}', { method: 'POST', body, credentials: 'same-origin' })
+                .then((x) => x.json()).catch(() => null);
+            if (mine !== seq) return;
+            const sum = $('#lblSum');
+            if (!r) { sum.textContent = 'Could not count the labels. Check your connection.'; return; }
+            $('#lblGo').disabled = !r.count;
+            if (!r.count) { sum.textContent = r.error || 'Nothing to print.'; return; }
+            const shown = r.labels.slice(0, 12).map((l) => `<code>${esc(l.code)}</code>`).join(' ');
+            sum.innerHTML = `<strong>${r.count} label${r.count === 1 ? '' : 's'}</strong> on ${r.pages} sheet${r.pages === 1 ? '' : 's'}: ${shown}${r.count > 12 ? ' …' : ''}`;
+        }, 200);
+    }
+    form.addEventListener('submit', () => {
+        // the new tab gets the PDF; ticks may now show as printed, so refresh the counts shortly after
+        setTimeout(refresh, 1500);
+    });
+
+    // Preselection from links: ?unit=1,2&type=3, ?case=5, ?category=Sound
+    (PRE.unit_ids || []).forEach((id) => { const b = $(`input[name=unit_ids][value="${id}"]`); if (b) { b.checked = true; syncAll(b.dataset.type); } });
+    (PRE.type_ids || []).forEach((id) => {
+        const all = $(`input[data-all="${id}"]`);
+        if (all) { all.checked = true; $$(`input[name=unit_ids][data-type="${id}"]`).forEach((b) => { b.checked = true; }); }
+        else { const b = $(`input[name=type_ids][value="${id}"]`); if (b) b.checked = true; }
+    });
+    if (PRE.case_id && $('#lblCase')) { $('#lblCase').value = PRE.case_id; $('input[name=source][value=case]').checked = true; $('#lblSheet').value = 'l7169'; }
+    else if (PRE.category && $('#lblCat')) { $('#lblCat').value = PRE.category; $('input[name=source][value=category]').checked = true; }
+    sheetHint();
+    showPane();
+})();
+</script>
+{% endblock %}

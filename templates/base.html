@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-scanner="{{ asset('js/sw-scanner.js') }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -94,12 +94,15 @@
             <div class="nav-section">
                 {{ nav('crew.dashboard', 'house', 'Dashboard') }}
                 {{ nav('todos.todos', 'square-check', 'To-do list') }}
+                {{ nav('training.my_training', 'graduation-cap', 'Training', ['training.my_training', 'training.person_training', 'training.matrix', 'training.manage']) }}
+                {{ nav('help.index', 'circle-question', 'Help', ['help.index', 'help.topic']) }}
             </div>
             <div class="nav-section">
                 <div class="nav-section-title">Schedule</div>
                 {{ nav('calendar.calendar', 'calendar', 'Calendar') }}
                 {{ nav('events.events_list', 'ticket', 'Events', ['events.events_list', 'events.event_detail']) }}
                 {{ nav('crew.my_schedule', 'user-clock', 'My schedule') }}
+                {{ nav('polls.polls_list', 'square-poll-vertical', 'Availability', ['polls.polls_list', 'polls.poll_page', 'polls.new_poll'], polls_to_answer()|length) }}
                 {% if current_user.is_admin %}{{ nav('roster.roster_page', 'table-cells', 'Roster') }}{% endif %}
             </div>
             <div class="nav-section">
@@ -108,6 +111,7 @@
                 {{ nav('picklist.picklist', 'list-check', 'Pick lists') }}
                 {{ nav('unit_tracking.checkout_page', 'qrcode', 'Scan gear out / in') }}
                 {{ nav('hired_equipment.hired_equipment_list', 'truck', 'Hired gear') }}
+                {{ nav('consumables.consumables_list', 'boxes-stacked', 'Consumables', ['consumables.consumables_list', 'consumables.consumable_detail', 'consumables.shopping_list', 'consumables.event_usage'], consumables_low()|length if current_user.is_admin else None) }}
                 {% if current_user.is_admin %}{{ nav('equipment.equipment_manage', 'sliders', 'Manage equipment', None, gear_quarantined()) }}{% endif %}
             </div>
             <div class="nav-section">
@@ -156,6 +160,7 @@
                     <a href="{{ url_for('profile.change_password') }}" role="menuitem"><i class="fas fa-key"></i> Change password</a>
                     {% else %}
                     <a href="{{ url_for('profile.settings_page') }}" role="menuitem"><i class="fas fa-gear"></i> Settings</a>
+                    <a href="{{ url_for('help.index') }}" role="menuitem"><i class="fas fa-circle-question"></i> Help</a>
                     {% endif %}
                     <button type="button" class="theme-toggle" id="themeToggle" onclick="toggleTheme()" role="menuitem">
                         <i class="fas fa-moon icon-moon"></i><i class="fas fa-sun icon-sun"></i> <span id="themeToggleText">Dark mode</span>

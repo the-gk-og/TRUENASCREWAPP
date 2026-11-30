@@ -1,0 +1,48 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>A <strong>scan station</strong> is a shared tablet or computer by the store-room door. It can <strong>only</strong> check gear in and out;
+nobody can use it to see or change anything else. You don't sign in with a password: you show your <strong>badge</strong> (or type a PIN),
+scan your gear, and walk away.</p>
+
+<h2>Getting your badge</h2>
+<p>Your badge is a QR code that belongs to you. You only need to set it up once.</p>
+<ol class="hw-steps">
+  <li>On your own phone, tap your name in the top corner and choose <strong>Settings</strong>.</li>
+  <li>On the Security tab, find the <strong>Scan badge</strong> box and open it.</li>
+  <li>Your badge appears. You can show it from your phone each time, or print it and keep it with your lanyard or ID.</li>
+  <li>Optional: set a <strong>PIN</strong> of 4 to 8 digits. Then you can use your name and PIN at the station if you don't have your badge.</li>
+</ol>
+<p>Lost your badge, or think someone copied it? Press <span class="ui">Make a new badge</span>. The old one stops working straight away.</p>
+{{ go('scan_station.badge_page', 'Open my scan badge', 'id-badge') }}
+
+<h2>Using the station</h2>
+<ol class="hw-steps">
+  <li>The station shows <strong>Scan your badge to start</strong>. Hold your badge up to its camera.
+      No badge? Tap <span class="ui">Use my name and PIN</span>, find your name and type your PIN.</li>
+  <li>It asks <strong>What are you doing?</strong> Choose <span class="ui">Check out / in</span>, and the event the gear is for.
+      Or choose <span class="ui">Just look it up</span> to see what an item is without moving it.</li>
+  <li>Scan your gear, the same way as on your phone: it turns green going out and blue coming back.
+      A handheld scanner works too, if the station has one.</li>
+  <li>When you've finished, just walk away. After a short time with nothing scanned, the station signs you out by itself.
+      If it's about to and you're not done, press <span class="ui">I'm still here</span>.</li>
+</ol>
+<p>Everything works exactly as on your phone: the scans are recorded in your name, with the same warnings, the same Undo and the same Report a problem button.
+See {{ see('scanning') }}.</p>
+
+<h2>Setting up a station</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<ol class="hw-steps">
+  <li>On your own device, open the <strong>Admin console</strong> and press <strong>Scan stations</strong>.</li>
+  <li>Press <span class="ui">Add a station</span>. Give it a name (like “Store room door”) and choose how many seconds it waits before signing someone out.</li>
+  <li>You get a one-time <strong>pairing code</strong>. It works once, and only for 30 minutes.</li>
+  <li>On the tablet or computer that will be the station, open ShowWise's address followed by <code>/station/pair</code>, type the code, and press <span class="ui">Pair this device</span>.</li>
+  <li>That device is now the station. Leave it on the station page.</li>
+</ol>
+<p>Opening the station signs that device out of the normal ShowWise, so nobody's account is left open on a shared screen.
+If the tablet is lost or stolen, <strong>revoke</strong> the station on the Scan stations page and it's cut off straight away.
+Need a new code for the same station? Press <span class="ui">New pairing code</span>.</p></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>The station won't read my badge.</summary>
+<div><p>Turn your phone's brightness up, and hold it still a little further from the camera. Or use your name and PIN instead.</p></div></details>
+<details class="hw-faq"><summary>Someone walked off without being signed out.</summary>
+<div><p>The station signs them out by itself after a short time with nothing scanned, so just wait a moment before you start.</p></div></details>

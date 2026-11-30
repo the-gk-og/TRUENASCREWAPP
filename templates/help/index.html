@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Help - ShowWise{% endblock %}
+
+{% block content %}
+{% include "help/_style.html" %}
+<div class="hw">
+    <h1><i class="fas fa-circle-question"></i> Help</h1>
+    <p class="hw-lead">How to use each part of ShowWise, in plain words. Pick a topic, or search for what you want to do.</p>
+
+    <input type="search" id="hwSearch" class="sw-input hw-search" value="{{ q }}" placeholder="Search help, e.g. “swap a shift” or “import Excel”"
+           autocomplete="off" aria-label="Search help">
+
+    {% for name, topics in sections %}
+    <section class="hw-section" data-section>
+        <h2>{{ name }}</h2>
+        <div class="hw-grid">
+            {% for t in topics %}
+            <a class="hw-card" href="{{ url_for('help.topic', slug=t.slug) }}"
+               data-find="{{ (t.title ~ ' ' ~ t.summary ~ ' ' ~ t.keywords)|lower }}">
+                <i class="fas fa-{{ t.icon }}"></i>
+                <span><strong>{{ t.title }}</strong><small>{{ t.summary }}</small></span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
+    <p class="hw-none" id="hwNone" hidden>No help topics match. Try a shorter word, like “scan” or “shift”.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const box = document.getElementById('hwSearch');
+    const none = document.getElementById('hwNone');
+    const filter = () => {
+        const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+        let shown = 0;
+        document.querySelectorAll('[data-section]').forEach((sec) => {
+            let inSec = 0;
+            sec.querySelectorAll('[data-find]').forEach((c) => {
+                const hit = words.every((w) => c.dataset.find.includes(w));
+                c.hidden = !hit; if (hit) inSec++;
+            });
+            sec.hidden = !inSec; shown += inSec;
+        });
+        none.hidden = shown > 0;
+    };
+    box.addEventListener('input', filter);
+    if (box.value) filter();
+})();
+</script>
+{% endblock %}

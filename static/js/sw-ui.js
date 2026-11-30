@@ -2,7 +2,8 @@
  * sw-ui.js - shared UI helpers for the events system.
  *
  *   SW.api(method, url, data)      fetch JSON, throws Error(.status, .payload)
- *   SW.toast(msg, type)            small notification
+ *   SW.toast(msg, type, opts)      small notification (opts.action + onAction: a button, e.g. Undo)
+ *   SW.undoToast(msg, onUndo)      a toast with an Undo button for 8 seconds
  *   SW.confirm(msg, opts)          -> Promise<boolean>
  *   SW.choice(msg, options, opts)  -> Promise<value|null>
  *   SW.form({...})                 declarative modal form (see below)
@@ -10,7 +11,7 @@
  *   SW.eventForm({...})            create / edit an event
  *   SW.shiftForm({...})            add / edit a person's shift
  *   SW.bulkShiftForm({...})        pick many people and give them all the same shift
- *   SW.scheduleForm / SW.runForm   schedule + run-list items
+ *   SW.scheduleForm / SW.runForm   schedule items + running-order acts / songs
  *   SW.taskForm({...})             add / edit an event task, shift task or assigned task
  *
  * Everything user-supplied is escaped with SW.esc before touching innerHTML.
@@ -84,23 +85,53 @@
   SW.reloadSoon = () => setTimeout(() => location.reload(), 300);
 
   // ---------------------------------------------------------------- toasts
-  SW.toast = function (msg, type) {
+  // opts (optional) adds a button (e.g. Undo); clicking it runs the callback once and closes the toast.
+  // Either { action: 'Undo', onAction: fn, duration: ms } or { action: { label, onClick } }.
+  SW.toast = function (msg, type, opts) {
+    opts = opts || {};
+    if (opts.action && typeof opts.action === 'object') {
+      opts = { ...opts, onAction: opts.action.onClick, action: opts.action.label || 'Undo' };
+    }
     let box = document.querySelector('.sw-toasts');
     if (!box) { box = el('div', 'sw-toasts'); document.body.appendChild(box); }
     const t = el('div', `sw-toast ${type === 'error' ? 'error' : 'ok'}`);
     t.setAttribute('role', 'status');
-    t.textContent = msg;
+    const close = () => { if (t.isConnected && !t.classList.contains('out')) { t.classList.add('out'); setTimeout(() => t.remove(), 250); } };
+    if (opts.action) {
+      t.classList.add('has-action');
+      const m = el('span'); m.textContent = msg;
+      const b = el('button', 'sw-toast-btn'); b.type = 'button'; b.textContent = opts.action;
+      b.addEventListener('click', () => { close(); if (opts.onAction) opts.onAction(); }, { once: true });
+      t.append(m, b);
+    } else t.textContent = msg;
     box.appendChild(t);
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, type === 'error' ? 5000 : 2800);
+    setTimeout(close, opts.duration || (opts.action ? 8000 : type === 'error' ? 5000 : 2800));
+    return { close };
   };
+  /** A toast with an Undo button for about 8 seconds: SW.undoToast('Deleted “Band”', () => putBack()). */
+  SW.undoToast = (msg, onUndo) => SW.toast(msg, 'ok', { action: 'Undo', onAction: onUndo });
 
   // --------------------------------------------------------------- dialogs
   const stack = [];
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && stack.length) stack[stack.length - 1].close();
+    if (e.key === 'Escape' && stack.length) stack[stack.length - 1].requestClose();
+  });
+  // Leaving the page while a dialog holds unsaved typing asks the browser to warn.
+  window.addEventListener('beforeunload', (e) => {
+    if (stack.some((d) => d.isDirty())) { e.preventDefault(); e.returnValue = ''; }
   });
 
-  function openDialog({ title, wide, onClose }) {
+  // Typing into a field counts as a change; search boxes and [data-sw-nodirty] don't.
+  const countsAsChange = (t) => t && t.matches && t.matches('input, textarea, select')
+    && t.type !== 'search' && !t.closest('[data-sw-nodirty]');
+
+  /**
+   * SW.dialog({title, wide, onClose, isDirty}) -> {el, body, setTitle, close, requestClose, isDirty, markClean}
+   * close() always closes. requestClose() (Esc, the ×, a click outside) first asks
+   * "Discard your changes?" when the person has typed into it. Pass isDirty() to
+   * decide that yourself; by default any typing in the dialog counts.
+   */
+  function openDialog({ title, wide, onClose, isDirty }) {
     const overlay = el('div', 'sw-overlay');
     const dlg = el('div', `sw-dialog${wide ? ' wide' : ''}`);
     dlg.setAttribute('role', 'dialog');
@@ -118,13 +149,36 @@
       el: dlg, body: bodyEl, setTitle: (t) => { h.textContent = t; },
       close() {
         const i = stack.indexOf(api);
-        if (i >= 0) stack.splice(i, 1);
+        if (i < 0) return;
+        stack.splice(i, 1);
         overlay.remove();
         if (!stack.length) document.body.classList.remove('sw-noscroll');
         if (onClose) onClose();
       },
+      isDirty: () => (isDirty ? !!isDirty(touched) : touched),
+      markClean() { touched = false; },
+      async requestClose() {
+        if (asking || stack[stack.length - 1] !== api) return;
+        if (api.isDirty()) {
+          asking = true;
+          const ok = await SW.confirm('What you typed here will be lost.', {
+            title: 'Discard your changes?', okText: 'Discard', cancelText: 'Keep editing', danger: true });
+          asking = false;
+          if (!ok) return;
+        }
+        api.close();
+      },
     };
-    x.addEventListener('click', () => api.close());
+    let touched = false, asking = false;
+    const touch = (e) => { if (e.isTrusted && countsAsChange(e.target)) touched = true; };
+    dlg.addEventListener('input', touch);
+    dlg.addEventListener('change', touch);
+    x.addEventListener('click', () => api.requestClose());
+    // a click outside the dialog closes it (only when the press also started outside,
+    // so drag-selecting text out of a field doesn't)
+    let downOutside = false;
+    overlay.addEventListener('mousedown', (e) => { downOutside = e.target === overlay; });
+    overlay.addEventListener('click', (e) => { if (downOutside && e.target === overlay) api.requestClose(); downOutside = false; });
     stack.push(api);
     return api;
   }
@@ -138,7 +192,8 @@
       const p = el('p', 'sw-confirm-text'); p.textContent = message;
       if (opts.html) p.innerHTML = opts.html;
       const foot = el('div', 'sw-actions');
-      const no = el('button', 'btn btn-secondary', 'Cancel'); no.type = 'button';
+      const no = el('button', 'btn btn-secondary'); no.type = 'button';
+      no.textContent = opts.cancelText || 'Cancel';
       const yes = el('button', `btn ${opts.danger ? 'btn-danger' : 'btn-primary'}`); yes.type = 'button';
       yes.textContent = opts.okText || 'Confirm';
       no.onclick = () => d.close();
@@ -254,7 +309,8 @@
   /**
    * SW.form({
    *   title, fields: [{name,label,type,required,options,placeholder,hint,half,show,rows,
-   *                    suggestions, allDayToggle, min, max, value}],
+   *                    suggestions, allDayToggle, min, max, value,
+   *                    onChange(value, setValue)}],   // setValue(name, value) fills another field
    *   values, submitText, danger, wide,
    *   onSubmit: async (values) => result    // throw Error to show it in the dialog
    * }) -> Promise<result | null>
@@ -262,8 +318,11 @@
    */
   SW.form = function (cfg) {
     return new Promise((resolve) => {
-      let result = null;
-      const d = openDialog({ title: cfg.title, wide: cfg.wide, onClose: () => resolve(result) });
+      let result = null, snapshot = null, saving = false;
+      // changed = the person typed something and the values differ from what it opened with.
+      // While saving it isn't: onSubmit may navigate away (e.g. to the new item's page).
+      const formDirty = (touched) => !saving && touched && snapshot !== null && snap() !== snapshot;
+      const d = openDialog({ title: cfg.title, wide: cfg.wide, onClose: () => resolve(result), isDirty: formDirty });
       const form = el('form', 'sw-form');
       const values = cfg.values || {};
       const nodes = {};
@@ -389,6 +448,7 @@
         if (f.type !== 'checkbox') wrap.appendChild(input);
         if (f.hint) wrap.appendChild(el('div', 'sw-hint', SW.esc(f.hint)));
         nodes[f.name] = { f, wrap, input };
+        if (f.onChange) input.addEventListener('change', () => f.onChange(input.value, setValue));
 
         if (f.half) {
           if (!row || row.children.length >= 2) { row = el('div', 'sw-row'); form.appendChild(row); }
@@ -396,6 +456,15 @@
         } else { row = null; form.appendChild(wrap); }
         if (f.type === 'markdown') SW.mdEditor(input);
       });
+
+      // lets a field's onChange fill in other fields: setValue(name, value)
+      const setValue = (name, value) => {
+        const n = nodes[name];
+        if (!n) return;
+        if (n.f.type === 'checkbox') n.input.checked = !!value;
+        else n.input.value = value == null ? '' : value;
+        n.input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
 
       const read = () => {
         const out = {};
@@ -452,6 +521,8 @@
       form.append(err, foot);
       d.body.appendChild(form);
       refresh();
+      const snap = () => JSON.stringify(read(), (k, v) => (v instanceof File ? `${v.name}:${v.size}` : v));
+      snapshot = snap();
       const first = form.querySelector('input:not([type=checkbox]),select,textarea');
       if (first) setTimeout(() => first.focus(), 30);
 
@@ -462,6 +533,7 @@
         submit.disabled = true;
         const label = submit.textContent;
         submit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
+        saving = true;
         try {
           const r = await cfg.onSubmit(read());
           result = r === undefined ? true : r;
@@ -469,6 +541,7 @@
         } catch (ex) {
           if (ex !== SW.CANCEL) { err.textContent = ex.message || 'Something went wrong'; err.hidden = false; }
         } finally {
+          saving = false;
           submit.disabled = false; submit.textContent = label;
         }
       });
@@ -483,12 +556,58 @@
   ];
 
   /** Create (no `event`) or edit an event.  Resolves with the API response or null. */
-  SW.eventForm = function ({ event, defaults, canRecur }) {
+  SW.eventForm = async function ({ event, defaults, canRecur, templateId }) {
     const edit = !!event;
     const d = Object.assign({ all_day: false }, defaults || {}, event || {});
     if (!d.event_date) d.event_date = SW.toInput(new Date(Date.now() - (Date.now() % 900000) + 900000));
     if (!d.event_end_date) d.event_end_date = d.all_day ? d.event_date : SW.addHours(d.event_date, 3);
-    const fields = [
+    // Admins creating an event can start from a saved template (see /event-templates).
+    let templates = [];
+    if (!edit && canRecur) {
+      try { templates = (await SW.api('GET', '/api/event-templates')).templates || []; } catch (e) { templates = []; }
+    }
+    const fields = [];
+    if (templates.length) {
+      const byId = {};
+      templates.forEach((t) => { byId[t.id] = t; });
+      const describe = (t) => t ? 'Adds: ' + t.part_labels.join(', ') + '. Times move to the new start.' : '';
+      const fillFrom = (id, set) => {
+        const t = byId[id];
+        const hint = form && form.querySelector('[name="template_id"]').closest('.sw-field').querySelector('.sw-hint');
+        if (hint) hint.textContent = describe(t) || 'Pick a saved template to copy its parts into this event.';
+        if (!t) return;
+        const box = (name) => form && form.querySelector(`[name="${name}"]`);
+        const title = box('title');
+        if (title && !title.value) set('title', t.title || t.name);
+        const det = t.details;
+        if (!det) return;
+        if (box('location') && !box('location').value) set('location', det.location);
+        if (box('description') && !box('description').value) set('description', det.description);
+        set('all_day', det.all_day);
+        const start = box('event_date') && box('event_date').value;
+        if (start && det.length && !det.all_day) {
+          const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(start);
+          if (m) set('event_end_date', SW.toInput(new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5] + det.length)));
+        }
+      };
+      let form = null;
+      const topForm = () => [...document.querySelectorAll('.sw-overlay .sw-form')].pop();
+      fields.push({
+        name: 'template_id', label: 'Start from a template', type: 'select',
+        options: [{ value: '', label: 'Blank event' }].concat(templates.map((t) => ({ value: String(t.id), label: t.name }))),
+        hint: 'Pick a saved template to copy its parts into this event.',
+        onChange: (v, set) => { form = topForm(); fillFrom(v, set); },
+      });
+      if (templateId) {
+        d.template_id = String(templateId);
+        setTimeout(() => {
+          const f = topForm();
+          const sel = f && f.querySelector('[name="template_id"]');
+          if (sel) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }, 0);
+      }
+    }
+    fields.push(
       { name: 'title', label: 'Title', required: true, maxLength: 200, placeholder: 'e.g. Opening Night' },
       { name: 'all_day', label: 'All-day event', type: 'checkbox' },
       { name: 'event_date', label: 'Starts', type: 'datetime', allDayToggle: 'all_day', required: true, half: true, defaultTime: '09:00' },
@@ -497,7 +616,7 @@
       { name: 'times', label: 'More times', type: 'times', defaultStart: d.event_end_date || d.event_date,
         hint: 'Optional. Starts / Ends above is the event’s first time. Add more labeled times here, like Bump-in, Show 1, Show 2. Each shows up as “Event - Label”.' },
       { name: 'description', label: 'Description', type: 'markdown', rows: 7 },
-    ];
+    );
     if (edit && d.is_recurring) {
       fields.push({
         name: 'scope', label: 'Apply changes to', type: 'select', options: [
@@ -529,6 +648,7 @@
           event_end_date: v.event_end_date, location: v.location, description: v.description,
           times: v.times || [],
         };
+        if (v.template_id) payload.template_id = Number(v.template_id);
         if (edit) {
           payload.scope = v.scope || 'this';
           return SW.api('PUT', `/events/${event.id}/edit`, payload);
@@ -551,6 +671,49 @@
     { value: 'accepted', label: 'Accepted' }, { value: 'confirmed', label: 'Confirmed' },
     { value: 'rejected', label: 'Declined' },
   ];
+
+  /**
+   * Run `send(extra)` for a shift save; on a 409 clash ask "save anyway?", on a 409 skill block
+   * (person not signed off) ask an admin for an override reason, then resend. `extra` collects
+   * { force, skill_override_reason } across the retries.
+   */
+  SW.shiftChecks = async function (send) {
+    const extra = { force: false };
+    for (let i = 0; i < 3; i++) {
+      try { return await send(extra); } catch (err) {
+        const p = err && err.payload;
+        if (err.status === 409 && p && p.conflicts && !extra.force) {
+          const list = p.conflicts.map((c) => '• ' + c.title).join('\n');
+          const ok = await SW.confirm(`${err.message}:\n\n${list}\n\nSave anyway?`,
+            { title: 'Scheduling clash', okText: 'Save anyway', danger: true });
+          if (!ok) throw SW.CANCEL;
+          extra.force = true; continue;
+        }
+        if (err.status === 409 && p && p.skill_block && !extra.skill_override_reason) {
+          if (!p.can_override) throw err;
+          const reason = await SW.skillOverrideReason(err.message);
+          if (!reason) throw SW.CANCEL;
+          extra.skill_override_reason = reason; continue;
+        }
+        throw err;
+      }
+    }
+    return send(extra);
+  };
+
+  /** Ask an admin why they are assigning someone who isn't signed off. Resolves with the reason or null. */
+  SW.skillOverrideReason = async function (message) {
+    let reason = null;
+    await SW.form({
+      title: 'Not signed off', submitText: 'Assign anyway',
+      fields: [
+        { type: 'info', text: message },
+        { name: 'reason', label: 'Reason for overriding (kept on record)', type: 'textarea', rows: 2, required: true },
+      ],
+      onSubmit: (v) => { reason = String(v.reason || '').trim(); if (!reason) throw new Error('Give a reason'); },
+    });
+    return reason;
+  };
 
   /**
    * Add a person's shift to an event, or edit an existing one.
@@ -576,8 +739,8 @@
       ? { role: shift.role, start: SW.toInput(shift.start), end: SW.toInput(shift.end), status: shift.status, notes: shift.notes }
       : { role: '', start: SW.toInput(event.start), end: SW.toInput(event.end), status: 'pending', user_id: user_id || '' };
 
-    const send = async (v, force) => {
-      const body = { role: v.role, start: v.start, end: v.end, status: v.status, notes: v.notes, force };
+    const send = async (v, extra) => {
+      const body = Object.assign({ role: v.role, start: v.start, end: v.end, status: v.status, notes: v.notes }, extra);
       if (!edit) body.user_id = Number(v.user_id);
       return edit
         ? SW.api('PUT', `/events/shift-assignments/${shift.assignment_id}`, body)
@@ -588,25 +751,16 @@
       submitText: edit ? 'Save shift' : 'Add shift',
       onSubmit: async (v) => {
         if (v.end <= v.start) throw new Error('The shift must end after it starts');
-        try { return await send(v, false); } catch (err) {
-          if (err.status === 409 && err.payload && err.payload.conflicts) {
-            const list = err.payload.conflicts.map((c) => '• ' + c.title).join('\n');
-            const ok = await SW.confirm(`${err.message}:\n\n${list}\n\nSave anyway?`,
-              { title: 'Scheduling clash', okText: 'Save anyway', danger: true });
-            if (!ok) throw SW.CANCEL;
-            return send(v, true);
-          }
-          throw err;
-        }
+        return SW.shiftChecks((extra) => send(v, extra));
       },
     });
   };
 
   /** Window with everyone listed: tick people, set one shift, add it to all of them. */
-  SW.bulkShiftForm = function ({ event, users }) {
+  SW.bulkShiftForm = function ({ event, users, paste }) {
     return new Promise((resolve) => {
       let result = null;
-      const d = openDialog({ title: 'Bulk add shifts', wide: true, onClose: () => resolve(result) });
+      const d = openDialog({ title: paste ? 'Add people from a list' : 'Bulk add shifts', wide: true, onClose: () => resolve(result) });
       const uid = 'b' + Math.random().toString(36).slice(2, 7);
       const form = el('form', 'sw-form');
 
@@ -618,6 +772,14 @@
            <button type="button" class="btn btn-sm btn-ghost" data-bulk="all">Select all</button>
            <button type="button" class="btn btn-sm btn-ghost" data-bulk="crew">Crew only</button>
            <button type="button" class="btn btn-sm btn-ghost" data-bulk="none">Clear</button>
+           <button type="button" class="btn btn-sm btn-ghost" data-bulk="paste" aria-expanded="false"><i class="fas fa-paste"></i> Paste names</button>
+         </div>
+         <div class="sw-paste" hidden>
+           <label for="${uid}-paste">Paste names, one per line or separated by commas</label>
+           <textarea id="${uid}-paste" rows="4" placeholder="e.g. Sam Jones, Priya, alex.k"></textarea>
+           <div class="sw-paste-go"><button type="button" class="btn btn-sm btn-secondary" data-bulk="match"><i class="fas fa-user-check"></i> Find these people</button>
+             <span class="sw-hint">Names or usernames. Capitals and extra spaces don't matter.</span></div>
+           <div class="sw-paste-results" aria-live="polite"></div>
          </div>
          <div class="sw-bulk-list" role="group" aria-label="People"></div>
          <div class="sw-hint sw-bulk-count"></div>`;
@@ -651,9 +813,60 @@
         const q = search.value.trim().toLowerCase();
         list.querySelectorAll('.sw-bulk-row').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
       });
+      // ---- paste a list of names: match them on the server, then tick the people found
+      const pastePanel = picker.querySelector('.sw-paste');
+      const pasteBox = pastePanel.querySelector('textarea');
+      const pasteOut = pastePanel.querySelector('.sw-paste-results');
+      const pasteBtn = picker.querySelector('[data-bulk="paste"]');
+      const boxFor = (id) => list.querySelector(`input[type=checkbox][value="${id}"]`);
+      const tick = (id, on) => { const c = boxFor(id); if (c) c.checked = on; };
+      const showPaste = (on) => {
+        pastePanel.hidden = !on; pasteBtn.setAttribute('aria-expanded', String(on));
+        if (on) setTimeout(() => pasteBox.focus(), 30);
+      };
+      const who = (u) => SW.esc(u.name) + (u.name.toLowerCase() !== u.username.toLowerCase() ? ` <span class="sw-muted">(${SW.esc(u.username)})</span>` : '')
+        + (u.on_event ? ' <span class="sw-chip ok">On event</span>' : '');
+      const matchNames = async (btn) => {
+        if (!pasteBox.value.trim()) { pasteBox.focus(); return; }
+        btn.disabled = true;
+        try {
+          const r = await SW.api('POST', `/events/${event.id}/team/match-names`, { text: pasteBox.value });
+          const by = (st) => r.entries.filter((x) => x.status === st);
+          const matched = by('matched'), unsure = by('ambiguous'), missing = by('not_found');
+          search.value = ''; list.querySelectorAll('.sw-bulk-row').forEach((row) => { row.hidden = false; });
+          matched.forEach((x) => tick(x.users[0].id, true));
+          let html = '';
+          if (matched.length) html += `<div class="sw-paste-group ok"><strong><i class="fas fa-check"></i> Found (${matched.length})</strong><ul>${
+            matched.map((x) => `<li>${who(x.users[0])}${norm(x.input) !== norm(x.users[0].name) ? ` <span class="sw-muted">from “${SW.esc(x.input)}”</span>` : ''}</li>`).join('')}</ul></div>`;
+          if (unsure.length) html += `<div class="sw-paste-group warn"><strong><i class="fas fa-circle-question"></i> Pick who you meant (${unsure.length})</strong><ul>${
+            unsure.map((x, i) => `<li><label for="${uid}-amb${i}">“${SW.esc(x.input)}”</label>
+              <select id="${uid}-amb${i}" data-amb="${i}"><option value="">Skip</option>${
+                x.users.map((u) => `<option value="${u.id}">${SW.esc(u.name)}${u.name.toLowerCase() !== u.username.toLowerCase() ? ` (${SW.esc(u.username)})` : ''}${u.on_event ? ' · on event' : ''}</option>`).join('')}</select></li>`).join('')}</ul></div>`;
+          if (missing.length) html += `<div class="sw-paste-group bad"><strong><i class="fas fa-user-slash"></i> Not found (${missing.length})</strong><ul>${
+            missing.map((x) => `<li>“${SW.esc(x.input)}”</li>`).join('')}</ul>
+            <div class="sw-hint">Check the spelling, or they may not have an account yet. Cast members are added from the Cast page.</div></div>`;
+          pasteOut.innerHTML = html;
+          pasteOut.querySelectorAll('[data-amb]').forEach((sel) => {
+            const x = unsure[Number(sel.dataset.amb)];
+            let was = '';
+            if (x.users.length === 1) { sel.value = String(x.users[0].id); }   // only part of one name fit: suggest it
+            const apply = () => { if (was) tick(was, false); if (sel.value) tick(sel.value, true); was = sel.value; refreshCount(); };
+            sel.addEventListener('change', apply);
+            apply();
+          });
+          refreshCount();
+        } catch (ex) {
+          pasteOut.innerHTML = `<div class="sw-error">${SW.esc(ex.message || 'Could not match those names')}</div>`;
+        } finally { btn.disabled = false; }
+      };
+      const norm = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      if (paste) showPaste(true);
+
       picker.addEventListener('click', (e) => {
         const b = e.target.closest('[data-bulk]');
         if (!b) return;
+        if (b.dataset.bulk === 'paste') { showPaste(pastePanel.hidden); return; }
+        if (b.dataset.bulk === 'match') { matchNames(b); return; }
         if (b.dataset.bulk === 'none') boxes().forEach((c) => { c.checked = false; });
         else visibleRows().forEach((r) => {
           if (b.dataset.bulk === 'all' || r.dataset.role === 'crew') r.querySelector('input').checked = true;
@@ -688,7 +901,7 @@
       form.append(picker, fields, err, foot);
       d.body.appendChild(form);
       refreshCount();
-      setTimeout(() => search.focus(), 30);
+      if (!paste) setTimeout(() => search.focus(), 30);
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -700,9 +913,9 @@
         err.hidden = true; submit.disabled = true;
         const label = submit.textContent;
         submit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding…';
-        const send = (who, force) => SW.api('POST', `/events/${event.id}/team/bulk-add`, {
+        const send = (who, force, reason) => SW.api('POST', `/events/${event.id}/team/bulk-add`, {
           user_ids: who, role: val('role'), start: val('start'), end: val('end'),
-          status: val('status'), notes: val('notes'), force,
+          status: val('status'), notes: val('notes'), force, skill_override_reason: reason || '',
         });
         try {
           const first = await send(ids, false);
@@ -718,6 +931,17 @@
               const again = await send(clashes.map((c) => c.user_id), true);
               added += again.added;
               skipped = skipped.filter((s) => !s.clash).concat(again.skipped || []);
+            }
+          }
+          const untrained = skipped.filter((s) => s.skill);
+          if (untrained.length) {
+            const names = untrained.map((s) => `• ${s.name}: ${s.reason}`).join('\n');
+            const reason = await SW.skillOverrideReason(
+              `${untrained.length} ${untrained.length === 1 ? 'person isn’t' : 'people aren’t'} signed off for this shift and ${untrained.length === 1 ? 'was' : 'were'} not added:\n${names}`);
+            if (reason) {
+              const again = await send(untrained.map((s) => s.user_id), true, reason);
+              added += again.added;
+              skipped = skipped.filter((s) => !s.skill).concat(again.skipped || []);
             }
           }
           result = { added, skipped };
@@ -749,22 +973,27 @@
     });
   };
 
-  const CUES = ['Lighting', 'Sound', 'Video', 'Stage', 'Fly', 'Pyro', 'Spot', 'Other'];
-  SW.runForm = function ({ eventId, item }) {
-    const edit = !!item;
+  const ACT_TYPES = ['Band', 'Act', 'Headliner', 'Support', 'Changeover', 'Interval', 'Speech', 'Other'];
+  /** Add / edit one act (or, with parent_id, a song) in an event's running order. */
+  SW.runForm = function ({ eventId, item, parent_id }) {
+    const edit = !!item, song = !!(parent_id || (item && item.parent_id));
     return SW.form({
-      title: edit ? 'Edit run item' : 'Add run item',
+      title: (edit ? 'Edit ' : 'Add ') + (song ? 'song' : 'act'),
       values: item || {},
       fields: [
-        { name: 'title', label: 'Title', required: true, maxLength: 200 },
-        { name: 'duration', label: 'Duration', half: true, placeholder: 'e.g. 5 min', maxLength: 50 },
-        { name: 'cue_type', label: 'Cue type', half: true, suggestions: CUES, maxLength: 50 },
+        { name: 'title', label: song ? 'Song' : 'Act or segment', required: true, maxLength: 200 },
+        { name: 'duration', label: 'Length', half: true, placeholder: song ? 'e.g. 3:45' : 'e.g. 40 min', maxLength: 50 },
+        ...(song ? [] : [{ name: 'kind', label: 'Type', half: true, suggestions: ACT_TYPES, maxLength: 50 }]),
+        ...(song ? [] : [{ name: 'performers', label: 'Performers', type: 'textarea', rows: 2, half: true,
+                           placeholder: 'Who is in it, one per line' },
+                         { name: 'equipment', label: 'Equipment needed', type: 'textarea', rows: 2, half: true,
+                           placeholder: 'e.g. 2 vocal mics, backing track' }]),
         { name: 'description', label: 'Description', type: 'markdown', rows: 4 },
         { name: 'notes', label: 'Notes', type: 'textarea', rows: 2 },
       ],
-      submitText: edit ? 'Save' : 'Add item',
+      submitText: edit ? 'Save' : 'Add',
       onSubmit: (v) => edit ? SW.api('PUT', `/events/crew-run/${item.id}/edit`, v)
-        : SW.api('POST', `/events/${eventId}/crew-run/add`, v),
+        : SW.api('POST', `/events/${eventId}/crew-run/add`, parent_id ? { ...v, parent_id } : v),
     });
   };
 

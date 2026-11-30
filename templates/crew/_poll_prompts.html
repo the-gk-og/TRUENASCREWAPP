@@ -1,0 +1,18 @@
+{# Dashboard: polls waiting on your answer, answerable right here. #}
+{% set _polls = polls_to_answer() %}
+{% if _polls %}
+{% include "crew/_poll_style.html" %}
+{% for poll in _polls[:2] %}
+<section>
+    <h3 class="dash-section-title">
+        <span>{{ poll.title }}</span>
+        <a href="{{ url_for('polls.poll_page', poll_id=poll.id, view='answer') }}">Open</a>
+    </h3>
+    {% if poll.answer_by %}<p class="pl-progress" style="margin:-.3rem 0 .5rem">Answer by {{ poll.answer_by.strftime('%a %d %b') }}</p>{% endif %}
+    {% set mine = poll_ap.my_answers(poll, current_user.id) %}
+    {% include "crew/_poll_answer.html" %}
+</section>
+{% endfor %}
+{% if _polls|length > 2 %}<p class="pl-progress"><a href="{{ url_for('polls.polls_list') }}">{{ _polls|length - 2 }} more poll{{ '' if _polls|length == 3 else 's' }} to answer</a></p>{% endif %}
+<script defer src="{{ asset('js/polls.js') }}"></script>
+{% endif %}

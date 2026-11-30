@@ -1,0 +1,44 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>The <strong>show caller</strong> is a simple full-screen view of the running order, made for a tablet or laptop at the side of the stage.
+It shows, in big letters, what's on stage now, what's coming next, and whether the show is running early or late.
+Crew waiting in the wings can see at a glance who to get ready.</p>
+<p>It uses the event's running order, so set that up first (see {{ see('running-order') }}).</p>
+
+<h2>Opening it</h2>
+<ol class="hw-steps">
+  <li>On the tablet or laptop, sign in to ShowWise and open the event.</li>
+  <li>Tap the <strong>Running order</strong> tab.</li>
+  <li>Press <span class="ui"><i class="fas fa-display"></i> Show caller</span> at the top.</li>
+  <li>Press <span class="ui">Full screen</span> so nothing else is on the screen.</li>
+</ol>
+<div class="hw-tip"><strong>Tip</strong><p>Turn off the screen's sleep or auto-lock, and keep it plugged in, so it stays on for the whole show.
+Backstage is dark: press <span class="ui">Light</span> to switch between dark and light if the screen is too bright or hard to read.</p></div>
+
+<h2>What's on the screen</h2>
+<ul>
+  <li><strong>On now</strong>: the act (and song) on stage, how long it has been going, and how long it was planned to be.</li>
+  <li><strong>Next act</strong> and <strong>After that</strong>: what's coming up, with the performers and equipment they need, so crew can get them ready.</li>
+  <li>Whether the show is <strong>On time</strong>, or running early or late, and roughly when it will finish.</li>
+</ul>
+<p>Everyone else's screens follow along automatically. If yours says <em>View only · follows the show as it's called</em>,
+that's normal: you're watching, and someone else is moving it on.</p>
+
+<h2>Running the show from it</h2>
+<div class="hw-admin"><strong>For whoever is calling the show</strong>
+<p>If you can manage the event, you get big buttons:</p>
+<ul>
+  <li><span class="ui">Go</span>: press when the next act or song starts. (On a keyboard: Space, Enter or Page Down.)</li>
+  <li><span class="ui">End</span>: ends what's on now, for example when the last act finishes.</li>
+  <li><span class="ui">Undo</span>: takes back the last Go or End if you pressed it by mistake. (On a keyboard: Ctrl+Z.)</li>
+</ul>
+<p>These are the same as the buttons on the Running order tab, so it doesn't matter which one you use; they always agree.</p></div>
+<p>The show caller doesn't control lights or sound. It's only for keeping track of the running order.</p>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>It says “Reconnecting…”.</summary>
+<div><p>The screen has lost its internet connection. It will catch up by itself when the connection comes back. Check the Wi-Fi if it doesn't.</p></div></details>
+<details class="hw-faq"><summary>It says “No running order yet”.</summary>
+<div><p>The event doesn't have any acts. Ask an admin to add them on the Running order tab.</p></div></details>
+<details class="hw-faq"><summary>What's the difference between this and the backstage display?</summary>
+<div><p>The show caller follows the <strong>running order</strong> (which act is on). The backstage display shows the stage manager's
+<strong>calls</strong>, like “Five minutes, please” (see {{ see('backstage-calls') }}). You can use both at once.</p></div></details>

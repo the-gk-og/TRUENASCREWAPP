@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ t.title }} - Help - ShowWise{% endblock %}
+
+{% block content %}
+{% include "help/_style.html" %}
+<div class="hw">
+    <div class="hw-crumbs"><a href="{{ url_for('help.index') }}"><i class="fas fa-circle-question"></i> Help</a> › {{ section }}</div>
+    <h1><i class="fas fa-{{ t.icon }}"></i> {{ t.title }}</h1>
+    <p class="hw-lead">{{ t.summary }}</p>
+
+    <nav class="hw-toc" id="hwToc" aria-label="On this page" hidden><strong>On this page</strong><ol></ol></nav>
+
+    <article class="hw-body">
+        {% include "help/topics/" ~ t.slug ~ ".html" %}
+    </article>
+
+    <div class="hw-stuck">
+        <i class="fas fa-life-ring"></i>
+        <div><strong>Still stuck?</strong> Ask an admin or whoever is running your show. They can see the same screens you can.
+        {% if t.slug != 'glossary' %}Not sure what a word means? See <a href="{{ url_for('help.topic', slug='glossary') }}">Words we use</a>.{% endif %}
+        <a href="{{ url_for('help.index') }}">Back to all help topics</a>.</div>
+    </div>
+
+    <nav class="hw-pager" aria-label="More help">
+        {% if prev %}<a href="{{ url_for('help.topic', slug=prev.slug) }}"><small>‹ Previous</small>{{ prev.title }}</a>{% endif %}
+        {% if next %}<a class="next" href="{{ url_for('help.topic', slug=next.slug) }}"><small>Next ›</small>{{ next.title }}</a>{% endif %}
+    </nav>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// "On this page": a list of the page's headings, for the longer pages.
+(function () {
+    const heads = document.querySelectorAll('.hw-body > h2');
+    if (heads.length < 3) return;
+    const toc = document.getElementById('hwToc'), list = toc.querySelector('ol');
+    heads.forEach((h, i) => {
+        if (!h.id) h.id = 'part-' + (i + 1);
+        const li = document.createElement('li'), a = document.createElement('a');
+        a.href = '#' + h.id; a.textContent = h.textContent;
+        li.appendChild(a); list.appendChild(li);
+    });
+    toc.hidden = false;
+})();
+</script>
+{% endblock %}

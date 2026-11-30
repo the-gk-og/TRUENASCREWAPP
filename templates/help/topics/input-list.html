@@ -1,0 +1,40 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>The <strong>input list</strong> is the sound team's plan for the show. It lists every channel on the mixing desk and what's plugged into it:
+“Channel 1: kick drum, kick mic, short boom stand”. The <strong>mic plan</strong> shows which acts use which channels,
+and who has each radio mic in each act, so mics can be handed over between acts without mix-ups.</p>
+<p>You'll find it on the event page, on the <strong>Inputs</strong> tab.</p>
+<div class="hw-see"><p>Some words: a <strong>channel</strong> is one fader on the mixing desk. A <strong>DI</strong> (direct input) box connects a keyboard or guitar to the desk.
+A <strong>radio mic</strong> has no cable; it's handheld, a headset or a small clip-on (lapel) mic.</p></div>
+
+<h2>Reading the input list</h2>
+<ol class="hw-steps">
+  <li>Open the event and tap the <strong>Inputs</strong> tab.</li>
+  <li><strong>Input list</strong> shows each channel: its number, what it's for (the source), the mic or DI type, the stand, and notes.
+      Radio mics are marked.</li>
+  <li><strong>Per act</strong> shows, for each act in the running order, which channels it uses and who is on them.</li>
+  <li><strong>Radio mics</strong> shows who has each radio mic in each act, and the hand-overs between acts.</li>
+</ol>
+<p>To take a copy, press <span class="ui"><i class="fas fa-file-pdf"></i> PDF</span> to print it, or <span class="ui"><i class="fas fa-file-csv"></i> CSV</span> to open it in a spreadsheet.</p>
+
+<h2>Building it</h2>
+<div class="hw-admin"><strong>For admins and the sound team lead</strong>
+<ol class="hw-steps">
+  <li>First make sure the running order has each act's <strong>Performers</strong> and <strong>Equipment needed</strong> (see {{ see('running-order') }}).</li>
+  <li>On the Inputs tab, press <span class="ui"><i class="fas fa-wand-magic-sparkles"></i> Suggest from running order</span>.
+      ShowWise reads each act's performers and equipment and suggests channels. If you already have a list, choose
+      <em>Add after my list</em> or <em>Replace my list</em>.</li>
+  <li>Check the suggestion. Anything it couldn't turn into a channel is shown as <em>Not recognised</em>; add those by hand if they need one.</li>
+  <li>Press <span class="ui"><i class="fas fa-plus"></i> Add channel</span> for anything missing, and fill in the source, mic or DI, and stand.
+      The boxes suggest common choices, like “Dynamic (SM58)”, “DI”, “Radio headset”, “Tall boom”.</li>
+  <li>In <strong>Radio mics</strong>, type who has each radio mic in each act. Clear a box to take that mic off the act.</li>
+  <li>Press <span class="ui">Renumber</span> to number the channels 1, 2, 3… in the order shown.</li>
+</ol>
+<p>The suggestion is only a starting point. Always check it against what's really on stage. <span class="ui">Clear</span> deletes every channel, so use it with care.</p></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>Suggest from running order didn't find anything.</summary>
+<div><p>The acts probably have no equipment or performers listed. Add them on the Running order tab, one item per line, like “Vocal mic x2”, then try again.</p></div></details>
+<details class="hw-faq"><summary>A channel number is highlighted.</summary>
+<div><p>Two channels have the same number. Change one of them, or press Renumber.</p></div></details>
+<details class="hw-faq"><summary>Does this set up the mixing desk?</summary>
+<div><p>No. It's a plan for people to read; the desk is set up by hand.</p></div></details>

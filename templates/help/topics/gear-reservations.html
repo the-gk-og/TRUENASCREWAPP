@@ -1,0 +1,46 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>Every event has a <strong>pick list</strong>: the packing list of gear it needs. Putting gear on a pick list also <strong>reserves</strong> it
+for that event. If two events at the same time both need the same gear and there isn't enough, ShowWise warns you in advance,
+so you find out before the night, not on it.</p>
+
+<h2>Looking at a pick list</h2>
+<ol class="hw-steps">
+  <li>Open the event and press <span class="ui"><i class="fas fa-list-check"></i> Pick list</span> in the Gear and plans box.
+      (Or tap <strong>Pick list</strong> in the bar at the bottom of your phone.)</li>
+  <li>Each line is something to pack and how many. Tick lines off as you pack them.</li>
+</ol>
+{{ go('picklist.picklist', 'Open pick lists', 'list-check') }}
+
+<h2>How gear gets reserved</h2>
+<ul>
+  <li>A line for a <strong>type</strong> of gear, like “Radio mic × 4”, holds four radio mics for the event's dates.</li>
+  <li>Choosing a <strong>particular item</strong> on a line, like “Radio mic #3”, reserves that exact one.</li>
+  <li>Gear that's checked out counts as in use. Gear that didn't come back from a finished event is still counted as out until someone scans it back in.</li>
+</ul>
+
+<h2>Collecting early or returning late</h2>
+<p>Normally gear is held from when the event starts until it ends. If you need it for longer, for example picking it up the day before to set up:</p>
+<ol class="hw-steps">
+  <li>On the pick list, find the line and press the <span class="ui"><i class="far fa-calendar"></i> Held for the event's dates</span> button under it.</li>
+  <li>Set <strong>From</strong> (when you'll take it) and <strong>Until</strong> (when it'll be back). Leave either one blank to use the event's own time.</li>
+  <li>Press <span class="ui">Save</span>. The button now shows the dates it's held for.</li>
+</ol>
+
+<h2>Double-booking warnings</h2>
+<p>When there's a clash you'll see it in three places:</p>
+<ul>
+  <li>An orange box saying <strong>“gear clashes with other events”</strong> on the event's Overview tab and on its pick list. Tap it to see the details.</li>
+  <li>Under the affected line on the pick list: how many you need, how many are free, and which other event has the rest.</li>
+  <li>Under particular items that are also reserved elsewhere, out of use, away for repair, or still out on another event.</li>
+</ul>
+<p>Warnings never stop you doing anything. They're there so you can sort it out early: talk to whoever is running the other event,
+hire or borrow extra (see Hired gear in the menu), or change the pick list.</p>
+
+<h2>Where is this item booked?</h2>
+<p>Open any piece of gear from <strong>Equipment</strong>. The <strong>Booked on</strong> section lists every upcoming event that has it on its pick list.</p>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>The warning says something is “still out”.</summary>
+<div><p>It was checked out to an earlier event and never scanned back in. Find it, scan it in (see {{ see('scanning') }}), and the warning goes away.</p></div></details>
+<details class="hw-faq"><summary>Both events really can share it.</summary>
+<div><p>For example, the events are back to back in the same room. That's fine: the warning is only advice. Check the times, and change the hold dates if that helps.</p></div></details>

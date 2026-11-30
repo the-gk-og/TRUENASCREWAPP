@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Availability polls - ShowWise{% endblock %}
+
+{% block content %}
+{% include "crew/_poll_style.html" %}
+{% include "crew/_training_style.html" %}
+<div class="sw-head">
+    <div>
+        <h1>Availability polls</h1>
+        <p>{% if manager %}Ask the crew which dates they can do, then add the Yes people to an event.{% else %}Tell your managers which dates you can do.{% endif %}</p>
+    </div>
+    {% if manager %}
+    <div class="sw-head-actions">
+        <a class="btn btn-primary" href="{{ url_for('polls.new_poll') }}"><i class="fas fa-plus"></i> New poll</a>
+    </div>
+    {% endif %}
+</div>
+
+<section class="card">
+    <div class="sw-section-head"><h2>Asked of you</h2></div>
+    {% if mine %}
+    <div class="tr-list">
+    {% for p in mine %}
+        {% set s = summary(p, current_user.id) %}
+        <a class="tr-row" href="{{ url_for('polls.poll_page', poll_id=p.id, view='answer') }}" style="text-decoration:none">
+            <div class="grow">
+                <div class="name">{{ p.title }}</div>
+                <div class="meta">{{ s.slots }} date{{ '' if s.slots == 1 else 's' }}{% if p.answer_by %} · answer by {{ p.answer_by.strftime('%a %d %b') }}{% endif %}</div>
+            </div>
+            {% if not p.is_open %}<span class="pl-badge closed">Closed</span>
+            {% elif s.answered < s.slots %}<span class="pl-badge todo">{{ s.slots - s.answered }} to answer</span>
+            {% else %}<span class="pl-badge open"><i class="fas fa-check"></i> Answered</span>{% endif %}
+        </a>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="tr-empty">Nobody has asked you about dates yet.</div>
+    {% endif %}
+</section>
+
+{% if manager %}
+<section class="card">
+    <div class="sw-section-head"><h2>All polls</h2></div>
+    {% if all_polls %}
+    <div class="tr-list">
+    {% for p in all_polls %}
+        {% set s = summary(p) %}
+        <a class="tr-row" href="{{ url_for('polls.poll_page', poll_id=p.id) }}" style="text-decoration:none">
+            <div class="grow">
+                <div class="name">{{ p.title }}</div>
+                <div class="meta">{{ s.slots }} date{{ '' if s.slots == 1 else 's' }} · {{ s.asked }} asked · {{ s.asked - s.waiting }} answered{% if p.event %} · {{ p.event.title }}{% endif %} · by {{ p.created_by }}</div>
+            </div>
+            <span class="pl-badge {{ 'open' if p.is_open else 'closed' }}">{{ 'Open' if p.is_open else 'Closed' }}</span>
+        </a>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="tr-empty">No polls yet. Start one with “New poll”.</div>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}

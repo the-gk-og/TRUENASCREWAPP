@@ -1,0 +1,99 @@
+{% from "help/_macros.html" import see, go with context %}
+<p>The <strong>running order</strong> is the list of everything that happens on stage during the show, in order.
+Each item is called an <strong>act</strong>: a band, a choir, a dance group, a speech, a changeover, the interval.
+Each act can have its <strong>songs</strong> listed under it.</p>
+<p>ShowWise works out roughly when each act will start, from how long each one takes. On the night it keeps a live clock,
+so everyone can see what's on now and whether the show is running early or late.</p>
+
+<h2>Reading the running order</h2>
+<ol class="hw-steps">
+  <li>Open the event and tap the <strong>Running order</strong> tab.</li>
+  <li>You'll see the acts in order. Each shows its planned start time, its length and its type (Band, Interval and so on).</li>
+  <li>Tap an act to open it and see more.</li>
+</ol>
+<p>When an act is open you can see:</p>
+<ul>
+  <li><strong>Songs</strong>: what they'll perform, in order, each with its length.</li>
+  <li><strong>Performers</strong>: who is on stage, for example the band members or students.</li>
+  <li><strong>Equipment needed</strong>: what has to be on stage for them, like “Vocal mic x2”, “Keyboard” or “Drum kit”.</li>
+  <li><strong>Notes</strong>: anything else, like “lights down for the first song”.</li>
+</ul>
+<p>Next to <strong>Starts at</strong> at the top you'll see when the show begins and how long it all takes.
+If some acts have no length, ShowWise reminds you to add them, because it can't work out the times without them.</p>
+
+<h2>What changes between acts</h2>
+<p>Press <span class="ui"><i class="fas fa-right-left"></i> Changeovers</span> at the top of the Running order tab. Under each act you'll see
+what the stage crew needs to do before it, worked out from each act's <em>Equipment needed</em>:</p>
+<ul>
+  <li><strong>On</strong>: gear that has to go on stage,</li>
+  <li><strong>Off</strong>: gear from the act before that has to come off,</li>
+  <li><strong>Stays</strong>: gear both acts use, so leave it where it is,</li>
+  <li>and roughly how many minutes the change might take.</li>
+</ul>
+<p>Press <span class="ui">Changeovers</span> again to hide it. This only works when acts have their equipment listed, one item per line, like “Vocal mic x2”.</p>
+<div class="hw-admin"><strong>For admins</strong>
+<p>Where a big change is needed, press <span class="ui">Add changeover</span> under it. ShowWise suggests a length from how much is changing.
+Check it, change it if you know better, and save. A Changeover act is added in between, so the times after it are right.</p></div>
+
+<h2>Building the running order</h2>
+<div class="hw-admin"><strong>For admins</strong>
+<ol class="hw-steps">
+  <li>At the top of the Running order tab, set <strong>Starts at</strong> to the time the first act goes on.</li>
+  <li>In the box at the bottom, type the first act's name, for example “Junior Choir”.</li>
+  <li>In <strong>Length</strong>, type how long it takes: “15 min”, “1h 15” or “3:45” all work.</li>
+  <li>In <strong>Type</strong>, pick Band, Act, Headliner, Support, Changeover, Interval, Speech or Other, or type your own.</li>
+  <li>Press Enter or <span class="ui">Add act</span>. Repeat for the next act.</li>
+  <li>To add songs, type them in the small box under an act. Each song can have its own length.</li>
+  <li>To add performers, equipment and notes, press the <i class="fas fa-pen"></i> pen on the act.
+      Put each piece of equipment on its own line, with how many, like “Vocal mic x2”.</li>
+</ol>
+<p><strong>Changing the order:</strong> drag an act by its handle, or use the up and down arrows.
+Songs can be dragged from one act to another.</p>
+<p><strong>Lengths:</strong> if an act doesn't have its own length, ShowWise adds up its songs instead.
+If the songs add up to more than the act's length, you'll see a warning.</p></div>
+
+<h3>Copying it from Word, Excel or Google Docs</h3>
+<div class="hw-admin"><strong>For admins</strong>
+<ol class="hw-steps">
+  <li>In your document, select the whole running order table and copy it.</li>
+  <li>In ShowWise, press <span class="ui"><i class="fas fa-paste"></i> Paste a list</span> and paste it into the box.</li>
+  <li>Press <span class="ui">Add these</span>.</li>
+</ol>
+<p>Columns headed things like <em>Act</em>, <em>Name</em>, <em>Timing</em>, <em>Performers</em>, <em>Students</em> and <em>Equipment</em> are recognised,
+and songs listed under an act's name become its songs.</p>
+<p>You can also just type it, one act per line as <code>Act | Length | Type | Notes</code>, with its songs underneath starting with “-”:</p>
+<pre>Junior Choir | 15 min | Act
+- First song | 3:45
+- Second song | 4:10
+Changeover | 5 min | Changeover
+Interval | 20 min | Interval</pre>
+<p>Have the whole thing as a file? See {{ see('importing') }}.</p></div>
+
+<h2>On the night: the live clock</h2>
+<p>During the show, the Running order tab shows a box at the top with what's on now, how long it has been going,
+and whether the show is ahead of or behind the plan, for example “running 4 min late”. Everyone who has the page open sees it.</p>
+<div class="hw-admin"><strong>For whoever is running the show</strong>
+<ol class="hw-steps">
+  <li>When the first act walks on, press <span class="ui"><i class="fas fa-play"></i> Start the show</span>.</li>
+  <li>Each time the next act or song starts, press the same button again. It always moves on to the next one.
+      You can also press the play button on any act or song to jump to it.</li>
+  <li>When the show is over, press <span class="ui">End</span>.</li>
+</ol>
+<p>After a rehearsal, press <span class="ui">Clear times</span> to wipe the times that were recorded. The running order itself is kept.</p></div>
+
+<div class="hw-tip"><strong>At the side of the stage?</strong>
+<p>Press <span class="ui"><i class="fas fa-display"></i> Show caller</span> on the Running order tab for a big, simple full-screen version.
+See {{ see('show-caller') }}. The sound team's channels and mics for each act are on the event's <strong>Inputs</strong> tab: see {{ see('input-list') }}.</p></div>
+
+<h2>Printing it</h2>
+<p>Press <span class="ui"><i class="fas fa-file-pdf"></i> PDF</span> on the Running order tab to download just the running order, for example
+to tape to the side of the stage. It includes what changes between acts. See {{ see('pdfs') }}.</p>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>Why do the start times look wrong?</summary>
+<div><p>The times are worked out from <strong>Starts at</strong> and each act's length. Check that Starts at is right and that every act
+(or its songs) has a length. Acts with no length take no time, so everything after them starts too early.</p></div></details>
+<details class="hw-faq"><summary>Changeovers says “List each act's equipment”.</summary>
+<div><p>The acts don't have any equipment listed yet. Ask an admin to add it with the pen on each act, one item per line.</p></div></details>
+<details class="hw-faq"><summary>Someone pressed Start the show by accident.</summary>
+<div><p>An admin can press <span class="ui">Clear times</span>. Nothing else in the running order changes.</p></div></details>

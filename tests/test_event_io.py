@@ -93,7 +93,7 @@ def runs():
 
 @pytest.mark.parametrize('kind,headers', [
     ('schedule', ['Date', 'Time', 'Title', 'Description']),
-    ('run', ['Title', 'Duration', 'Cue type', 'Description', 'Notes']),
+    ('run', ['Title', 'Length', 'Type', 'Description', 'Notes', 'Performers', 'Equipment']),
 ])
 def test_templates_download_and_have_right_columns(app, alice, kind, headers):
     r = alice.get(f'/events/{eid()}/io/template/{kind}.xlsx')            # any crew member can download
@@ -215,7 +215,7 @@ def test_run_list_import_order_and_append(app, admin):
 
 
 def test_bad_files_get_clear_errors(app, admin):
-    assert 'xlsx or .csv' in do_import(admin, 'run', csv_file('x', 'notes.docx')).get_json()['error']
+    assert 'xlsx or .csv' in do_import(admin, 'run', csv_file('x', 'notes.pages')).get_json()['error']
     assert '.xls' in do_import(admin, 'run', csv_file('x', 'old.xls')).get_json()['error']
     assert 'valid .xlsx' in do_import(admin, 'run', csv_file('not a zip', 'fake.xlsx')).get_json()['error']
     assert 'header row' in do_import(admin, 'run', csv_file('Foo,Bar\n1,2\n')).get_json()['error']
@@ -407,3 +407,83 @@ def test_event_page_has_menu_and_gallery_data(app, admin, alice):
     assert 'event-io.js' in html and a['thumb'] in html
     page = alice.get(f'/events/{eid()}').get_data(as_text=True)
     assert 'data-act="io"' in page and '"can_manage": false' in page.replace('":false', '": false')
+
+
+# --- Lists people made themselves: their own headings, time ranges, Word tables ----------------
+
+def docx_file(rows, name='list.docx', before='Running order'):
+    """A minimal Word document with one paragraph and one table (cells: '\\n' = new paragraph)."""
+    import zipfile
+    from xml.sax.saxutils import escape as x
+
+    def para(t):
+        return f'<w:p><w:r><w:t xml:space="preserve">{x(t)}</w:t></w:r></w:p>'
+    cells = lambda r: ''.join(f'<w:tc>{"".join(para(p) for p in c.split(chr(10))) or "<w:p/>"}</w:tc>' for c in r)
+    body = para(before) + '<w:tbl>' + ''.join(f'<w:tr>{cells(r)}</w:tr>' for r in rows) + '</w:tbl>'
+    doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           f'<w:body>{body}</w:body></w:document>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr('word/document.xml', doc)
+    buf.seek(0)
+    return (buf, name)
+
+
+def test_time_ranges_and_lengths():
+    from routes.event_io import _time_range, _duration_text
+    assert _time_range('10:30-10:40am')[:2] == (time(10, 30), time(10, 40))
+    assert _time_range('11.10 – 11.20am')[:2] == (time(11, 10), time(11, 20))
+    assert _time_range('11:50-12.00pm')[:2] == (time(11, 50), time(12, 0))      # morning, not 11:50 pm
+    assert _time_range('12:40-1:15pm')[:2] == (time(12, 40), time(13, 15))
+    assert _time_range('2:30pm to 3pm')[:2] == (time(14, 30), time(15, 0))
+    assert _time_range('12:45pm onwards for warm-ups') == ('12:45pm', None, 'Warm-ups')
+    assert _time_range('18:00') == ('18:00', None, '')
+    assert [_duration_text(v) for v in ('3.23', 3.3, 4.01, '4', '40 min', 8.35)] == ['3:23', '3:30', '4:01', '4', '40 min', '8:35']
+
+
+def test_schedule_from_word_table_with_own_headings(app, admin):
+    rows = [['Time', 'Song', 'Musicians/Crew'],
+            ['6:10-6:20pm', 'First Band', 'Musos:\nSam\nJo\nCrew:\nAlex'],
+            ['6:20-6:30pm', 'CREW BREAK', ''],
+            ['6:45pm onwards for warm-ups/final prep', '', 'Everyone']]
+    r = do_import(admin, 'schedule', docx_file(rows))
+    assert r.status_code == 200, r.get_json()
+    got = sched()
+    assert [(t.strftime('%H:%M'), title) for t, title, _ in got] == [
+        ('18:10', 'First Band'), ('18:20', 'CREW BREAK'), ('18:45', 'Warm-ups/final prep')]
+    assert got[0][2] == 'Until 6:20 pm\nMusos:\nSam\nJo\nCrew:\nAlex'
+
+
+def test_running_order_from_own_spreadsheet(app, admin):
+    rows = [['', 'Band Name, Piece and Artist, duration', 'Students, instruments and tech', 'Tuning or other',
+             'Duration', 'Actual Time'],
+            ['Warm up', 'Guest plays as people come in', '', '', '', ''],
+            ['1.', 'The Openers\nFirst Song – Someone', 'Sam – vocals\nJo – drums', 'Drop D', 3.23, '1.35'],
+            ['2.', 'Second Band – Big Hit', 'Alex – guitar', '', '4.30', '1.40']]
+    r = do_import(admin, 'run', xlsx_file(rows, sheet='Sheet1'))
+    assert r.status_code == 200, r.get_json()
+    acts = [(a.title, a.duration, a.notes, a.performers, [s.title for s in a.songs])
+            for a in CrewRunItem.query.filter_by(parent_id=None).order_by(CrewRunItem.order_number)]
+    assert acts == [('Guest plays as people come in', '', '', '', []),
+                    ('The Openers', '3:23', 'Drop D', 'Sam – vocals\nJo – drums', ['First Song – Someone']),
+                    ('Second Band – Big Hit', '4:30', '', 'Alex – guitar', [])]
+    # The same table as a Word document works too
+    r = do_import(admin, 'run', docx_file([[str(c) for c in row] for row in rows]), mode='replace')
+    assert r.status_code == 200, r.get_json()
+    assert CrewRunItem.query.filter_by(parent_id=None).count() == 3
+
+
+def test_word_document_problems(app, admin):
+    r = do_import(admin, 'run', (io.BytesIO(b'not a zip'), 'x.docx'))
+    assert r.status_code == 400 and 'docx' in r.get_json()['error']
+    r = do_import(admin, 'run', docx_file([['Hello', 'there'], ['1', '2']]))
+    assert r.status_code == 400 and 'header row' in r.get_json()['error']
+
+
+def test_loose_headings_ignore_data_rows(app, admin):
+    """A data row that happens to contain a heading word isn't taken for the header."""
+    rows = [['Title', 'Length'], ['Song for the band 2', '4:00'], ['Another', '3:00']]
+    assert do_import(admin, 'run', csv_file('\n'.join(','.join(r) for r in rows))).status_code == 200
+    assert [r[1] for r in runs()] == ['Song for the band 2', 'Another']
