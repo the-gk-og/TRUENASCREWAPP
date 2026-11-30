@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Event templates - ShowWise{% endblock %}
+
+{% block content %}
+<div class="sw-page-head">
+  <div>
+    <h1>Event templates</h1>
+    <div class="page-subtitle">Reusable starting points like “School concert”. Save one from an event page (“Save as template”), then pick it under “Start from a template” when you create a new event.</div>
+  </div>
+  <div class="sw-actions-bar">
+    <a class="btn btn-secondary" href="{{ url_for('events.events_list') }}"><i class="fas fa-arrow-left"></i>Events</a>
+    <button class="btn btn-primary" id="newFromTemplate" {% if not templates %}disabled{% endif %}><i class="fas fa-plus"></i>New event from a template</button>
+  </div>
+</div>
+
+{% for t in templates %}
+  <div class="card sw-tpl" data-id="{{ t.id }}" style="margin-bottom:.75rem">
+    <div style="display:flex;gap:.75rem;align-items:flex-start;justify-content:space-between;flex-wrap:wrap">
+      <div style="min-width:0">
+        <h3 style="margin:0 0 .25rem" class="sw-tpl-name">{{ t.name }}</h3>
+        <div class="sw-muted" style="font-size:.85rem">
+          {% if t.title %}Saved from “{{ t.title }}”{% endif %}{% if t.created_by %} by {{ t.created_by }}{% endif %}
+        </div>
+        <div class="sw-chips" style="margin-top:.5rem">
+          {% for p in t.parts %}
+            {% set n = {'schedule': t.counts.schedule, 'running_order': t.counts.running_order, 'shifts': t.counts.shifts, 'picklist': t.counts.picklist, 'tasks': t.counts.tasks}.get(p) %}
+            <span class="sw-chip plain">{{ part_labels[p] }}{% if n is not none %} · {{ n }}{% endif %}</span>
+          {% endfor %}
+          {% if t.people %}<span class="sw-chip plain"><i class="fas fa-user"></i>Keeps named people</span>{% endif %}
+        </div>
+      </div>
+      <div class="sw-actions-bar">
+        <button class="btn btn-sm btn-primary" data-act="use"><i class="fas fa-plus"></i>New event</button>
+        <button class="btn btn-sm btn-secondary" data-act="rename"><i class="fas fa-pen"></i>Rename</button>
+        <button class="btn btn-sm btn-outline-danger" data-act="delete" aria-label="Delete {{ t.name }}"><i class="fas fa-trash"></i>Delete</button>
+      </div>
+    </div>
+  </div>
+{% else %}
+  <div class="card sw-empty">No templates yet. Open an event and press <strong>Save as template</strong>.</div>
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function newEvent(templateId) {
+  const r = await SW.eventForm({ canRecur: true, templateId });
+  if (r && r.id) location.href = '/events/' + r.id;
+}
+document.getElementById('newFromTemplate').onclick = () => newEvent(null);
+document.querySelectorAll('.sw-tpl').forEach((card) => {
+  const id = card.dataset.id;
+  const name = card.querySelector('.sw-tpl-name').textContent;
+  card.querySelector('[data-act=use]').onclick = () => newEvent(id);
+  card.querySelector('[data-act=rename]').onclick = async () => {
+    const r = await SW.form({
+      title: 'Rename template', values: { name },
+      fields: [{ name: 'name', label: 'Name', required: true, maxLength: 120 }],
+      onSubmit: (v) => SW.api('PUT', `/api/event-templates/${id}`, v),
+    });
+    if (r) { SW.toast('Template renamed'); SW.reloadSoon(); }
+  };
+  card.querySelector('[data-act=delete]').onclick = async () => {
+    if (!(await SW.confirm(`Delete the template “${name}”? Events already made from it are not changed.`,
+      { danger: true, okText: 'Delete template' }))) return;
+    if (await SW.run(() => SW.api('DELETE', `/api/event-templates/${id}`))) { SW.toast('Template deleted'); SW.reloadSoon(); }
+  };
+});
+</script>
+{% endblock %}

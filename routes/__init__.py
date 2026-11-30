@@ -39,6 +39,7 @@ def register_blueprints(app):
     from routes.training         import training_bp
     from routes.scan_station     import scan_station_bp
     from routes.show_caller      import show_caller_bp
+    from routes.event_templates  import event_templates_bp
 
 
     app.register_blueprint(auth_bp)
@@ -69,3 +70,4 @@ def register_blueprints(app):
     app.register_blueprint(training_bp)
     app.register_blueprint(scan_station_bp)
     app.register_blueprint(show_caller_bp)
+    app.register_blueprint(event_templates_bp)

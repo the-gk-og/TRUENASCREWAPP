@@ -9,6 +9,7 @@
   </div>
   <div class="sw-actions-bar">
     <a class="btn btn-secondary" href="{{ url_for('calendar.calendar') }}"><i class="fas fa-calendar"></i>Calendar</a>
+    {% if can_manage %}<a class="btn btn-secondary" href="{{ url_for('event_templates.templates_page') }}"><i class="fas fa-clone"></i>Templates</a>{% endif %}
     <button class="btn btn-primary" id="newEvent"><i class="fas fa-plus"></i>New event</button>
   </div>
 </div>
