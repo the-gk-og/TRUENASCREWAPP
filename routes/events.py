@@ -1301,6 +1301,45 @@ def restore_crew_run_item(event_id):
     return jsonify({'success': True, 'id': row.id, **_order_json(event)})
 
 
+@events_bp.route('/events/<int:event_id>/running-order', methods=['DELETE'])
+@login_required
+@crew_required
+@manager_required
+def delete_running_order(event_id):
+    """Delete every act and song. Returns "undo" (each act as undo_data, in order) so the page
+    can offer to put the whole running order back."""
+    event = Event.query.get_or_404(event_id)
+    acts = [a for a, _ in running_order.tree(event_id)]
+    undo = [running_order.undo_data(a) for a in acts]
+    for a in acts:
+        db.session.delete(a)                                # takes its songs with it
+    db.session.flush()
+    for left in CrewRunItem.query.filter_by(event_id=event_id).all():
+        db.session.delete(left)                             # anything not reachable as an act
+    db.session.commit()
+    return jsonify({'success': True, 'deleted': len(acts), 'undo': undo, **_order_json(event)})
+
+
+@events_bp.route('/events/<int:event_id>/running-order/restore-all', methods=['POST'])
+@login_required
+@crew_required
+@manager_required
+def restore_running_order(event_id):
+    """Undo Delete all: {"items": [<each act's undo data>, ...]}, put back in order."""
+    event = Event.query.get_or_404(event_id)
+    items = body().get('items')
+    if not isinstance(items, list) or not items or len(items) > 500:
+        raise ApiError('Nothing to put back')
+    try:
+        for item in items:
+            running_order.put_back(event_id, item)
+    except ValueError as e:
+        db.session.rollback()
+        raise ApiError(str(e))
+    db.session.commit()
+    return jsonify({'success': True, **_order_json(event)})
+
+
 @events_bp.route('/events/crew-run/<int:item_id>/duplicate', methods=['POST'])
 @login_required
 @crew_required
