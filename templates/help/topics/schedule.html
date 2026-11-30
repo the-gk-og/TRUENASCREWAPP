@@ -1,23 +1,47 @@
 {% from "help/_macros.html" import see, go with context %}
-<p>The schedule is the timeline for the day: bump-in, sound check, doors, curtain up, bump-out. Everyone can see it on the
-<strong>Schedule</strong> tab of an event, in time order.</p>
+<p>The <strong>schedule</strong> is the timeline for an event's day: when to arrive, when the sound check is, when the doors open,
+when the show starts and when bump-out begins. It answers the question “what's happening, and when?”.</p>
 
-<h2>Adding times</h2>
+<h2>Reading the schedule</h2>
+<ol class="hw-steps">
+  <li>Open the event (from <strong>Events</strong>, the <strong>Calendar</strong> or your dashboard).</li>
+  <li>Tap the <strong>Schedule</strong> tab.</li>
+</ol>
+<p>Each line has a time and what happens. Some have more detail underneath. They're always shown in time order.</p>
+<p>If someone attached a PDF or photo of a printed schedule, it appears underneath. Tap it to see it full size.</p>
+
+<h2>Adding to the schedule</h2>
 <div class="hw-admin"><strong>For admins</strong>
-<p>Type a time and what happens in the box at the bottom of the Schedule tab and press Enter. The list sorts itself by time.
-Use the <i class="fas fa-pen"></i> button to change an item, for example to add a longer description, or <i class="fas fa-trash"></i> to remove it.</p></div>
+<ol class="hw-steps">
+  <li>On the Schedule tab, go to the box at the bottom.</li>
+  <li>Choose the <strong>time</strong>.</li>
+  <li>Type what happens, for example “Doors open”, and press Enter (or the <span class="ui">Add</span> button).</li>
+</ol>
+<p>It slots into the right place by itself. To change a line, press the <i class="fas fa-pen"></i> pen next to it (that's where you can add
+more detail, too). To remove it, press the <i class="fas fa-trash"></i> bin.</p></div>
 
-<h3>Pasting a list</h3>
-<p>Got the times written down already? Press <span class="ui">Paste a list</span> and put one item on each line, starting with the time:</p>
+<h3>Typing a whole list at once</h3>
+<div class="hw-admin"><strong>For admins</strong>
+<p>Press <span class="ui"><i class="fas fa-paste"></i> Paste a list</span> and type (or paste) one item on each line, starting with the time:</p>
 <pre>2:00 pm Bump in
 4:00 pm Sound check
-18:30 Doors open</pre>
-<p>Both 12-hour (“6:30 pm”) and 24-hour (“18:30”) times work.</p>
+6:30 pm Doors open
+7:00 pm Show starts</pre>
+<p>Both “6:30 pm” and “18:30” work. Press <span class="ui">Add these</span>.</p></div>
 
-<h3>From a spreadsheet or Word</h3>
-<p>If the schedule is in Excel, a CSV file or a table in a Word document, import it instead of typing it again.
-See {{ see('importing') }}.</p>
+<h3>From Excel or Word</h3>
+<p>If the schedule is already in a spreadsheet or a table in a Word document, there's no need to type it again: press
+<span class="ui"><i class="fas fa-file-import"></i> Import spreadsheet</span>, or drag the file onto the Schedule box.
+See {{ see('importing') }} for the full steps.</p>
 
 <h2>Printing it</h2>
-<p>The <span class="ui"><i class="fas fa-file-pdf"></i> PDF</span> button on the Schedule tab downloads just the schedule.
-See {{ see('pdfs') }} for printing more of the event, and for attaching a PDF or photo of a printed schedule.</p>
+<p>Press <span class="ui"><i class="fas fa-file-pdf"></i> PDF</span> at the top of the Schedule tab to download just the schedule, ready to print or send.
+See {{ see('pdfs') }}.</p>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>What's the difference between the schedule and the running order?</summary>
+<div><p>The <strong>schedule</strong> is the whole day (arrive, set up, doors, show, pack down).
+The <strong>running order</strong> is just the show itself: which act goes on when, and what they perform.</p></div></details>
+<details class="hw-faq"><summary>What are the times at the top of the event page?</summary>
+<div><p>Those are the event's own start and end, plus any extra labelled times (like Show 1 and Show 2) set when the event was made.
+They also appear on the calendar. The schedule is the detailed list for the day.</p></div></details>

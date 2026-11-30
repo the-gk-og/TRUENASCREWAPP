@@ -1,27 +1,49 @@
 {% from "help/_macros.html" import see, go with context %}
-<p>Some jobs need training first: running the lighting desk, rigging, using the genie lift. ShowWise keeps track of who has been
-<strong>signed off</strong> on which skill, and when a sign-off needs renewing.</p>
+<p>Some jobs need training before you do them on your own: running the lighting desk, rigging lights, using the lift, working the fly system.
+When someone experienced is happy you can do it safely, they <strong>sign you off</strong> on that skill in ShowWise.
+Sign-offs can last forever or need renewing every so often.</p>
 
-<h2>Your training</h2>
-<p>Open <strong>Training</strong> in the menu to see every skill you are signed off on, when each was signed off and by whom,
-and anything that <strong>needs renewing</strong> soon. Skills that are about to run out also show on your dashboard.</p>
+<h2>Seeing your training</h2>
+<ol class="hw-steps">
+  <li>Open <strong>Training</strong> from the menu.</li>
+  <li>You'll see every skill you're signed off on, when, and who signed you off.</li>
+  <li>Anything under <strong>Needs renewing</strong> will run out soon. Ask an assessor to check you again before it does.</li>
+</ol>
+<p>Skills that are about to run out also show on your dashboard, so you don't miss them.</p>
 {{ go('training.my_training', 'Open my training', 'graduation-cap') }}
 
 <h2>Getting signed off</h2>
-<p>Each skill has one or more <strong>assessors</strong>: the people allowed to sign others off. Ask one of them.
-When they're happy, they sign you off in ShowWise and it appears on your training page straight away.
-A sign-off can also be revoked, with a reason, if needed.</p>
+<ol class="hw-steps">
+  <li>Find out who the <strong>assessors</strong> are for the skill: the people allowed to sign others off. An admin can tell you.</li>
+  <li>Practise with them, or have them watch you do the job.</li>
+  <li>When they're happy, they sign you off in ShowWise. It appears on your Training page straight away.</li>
+</ol>
+<p>If there's a problem later, a sign-off can be taken back (revoked), with a reason, until you're trained again.</p>
 
-<h2>Why was I blocked from a shift?</h2>
-<p>A shift's role, or a piece of equipment, can need a skill. If you're not signed off on it (or your sign-off has run out),
-ShowWise won't put you on that shift, and it will name the missing skill. An admin can override this with a reason, which is recorded.
-The same check runs when someone takes a shift through a swap.</p>
-<p>When you check out gear that needs a skill you don't have, you'll see a warning, but the scan still goes through.</p>
+<h2>Why can't I be put on this shift?</h2>
+<p>Some roles or pieces of equipment need a skill. If you're not signed off on it, or your sign-off has run out,
+ShowWise stops you being put on that shift, and names the missing skill. The same check happens when you try to take a shift through a swap.</p>
+<p>An admin can still put you on with a reason (for example, “working alongside a trained person”). The reason is recorded.</p>
+<p>When you check out gear that needs a skill you don't have, you'll see a warning, but the scan still goes through.
+Please only use it with someone who is signed off.</p>
 
-<h2>Setting up skills</h2>
-<div class="hw-admin"><strong>For admins and assessors</strong>
+<h2>Signing people off</h2>
+<div class="hw-admin"><strong>For assessors and admins</strong>
+<p>Open the person's training page (from the training matrix, or from their name) and sign them off on the skill.
+You can add a note, and change the date if you trained them earlier. To take a sign-off back, revoke it and give a reason.</p>
+<p>The <strong>Training matrix</strong> shows everyone against every skill in one grid, with a list of sign-offs running out soon.</p></div>
+<div class="hw-admin"><strong>For admins: setting up skills</strong>
+<p>Open <strong>Manage skills</strong> from the Training page. For each skill you can set:</p>
 <ul>
-  <li><strong>Manage skills</strong> (admins): add a skill, say how many months a sign-off lasts (blank means it never runs out),
-      choose who can sign people off, and which roles or equipment need it. Archiving a skill keeps its history.</li>
-  <li><strong>Training matrix</strong> (admins and assessors): everyone against every skill in one grid, with a list of sign-offs running out soon.</li>
-</ul></div>
+  <li>a name and a description,</li>
+  <li>how many months a sign-off lasts (leave blank if it never runs out),</li>
+  <li>who can sign people off (the assessors),</li>
+  <li>which shift roles need it, and which equipment needs it.</li>
+</ul>
+<p>Archiving a skill hides it but keeps everyone's history.</p></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>My sign-off has run out. Can I still work?</summary>
+<div><p>You can be on shifts that don't need that skill. For ones that do, get re-checked by an assessor, or an admin can put you on with a reason.</p></div></details>
+<details class="hw-faq"><summary>A skill I've done for years isn't on my page.</summary>
+<div><p>It may never have been recorded. Ask an assessor for that skill to sign you off.</p></div></details>

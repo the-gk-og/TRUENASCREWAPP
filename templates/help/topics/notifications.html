@@ -1,31 +1,49 @@
 {% from "help/_macros.html" import see, go with context %}
-<p>Get shift reminders and new shifts as notifications on your phone or computer, as well as by email.
-Tapping a notification opens the page it's about.</p>
+<p>ShowWise can send <strong>notifications</strong>: short messages that pop up on your phone's lock screen or in the corner of your computer screen,
+even when ShowWise isn't open. They're a good way to hear about new shifts and get reminders. Tapping one opens the right page in ShowWise.</p>
+<p>You still get emails as well. Notifications are an extra.</p>
 
 <h2>Turning them on</h2>
-<ol>
-  <li>Go to <strong>Settings › Notifications</strong>.</li>
-  <li>Turn on <strong>Notifications on this device</strong>. Your browser asks if ShowWise may send notifications: choose <em>Allow</em>.</li>
-  <li>Press <span class="ui">Send a test</span> to check it works.</li>
-</ol>
 <p>Do this on each phone or computer you want them on.</p>
+<ol class="hw-steps">
+  <li>Tap your name in the top corner and choose <strong>Settings</strong>.</li>
+  <li>Open the <strong>Notifications</strong> tab.</li>
+  <li>Turn on the <strong>Notifications on this device</strong> switch.</li>
+  <li>Your phone or browser asks if ShowWise may send notifications. Choose <em>Allow</em>.</li>
+  <li>Press <span class="ui"><i class="fas fa-paper-plane"></i> Send a test</span>. A test notification should pop up within a few seconds.</li>
+</ol>
 {{ go('profile.settings_page', 'Open settings', 'gear') }}
 
 <div class="hw-tip"><strong>On an iPhone or iPad</strong>
-<p>First add ShowWise to your Home Screen: in Safari tap Share, then <em>Add to Home Screen</em>. Open it from there, then turn on notifications.</p></div>
+<p>Apple only allows notifications from websites that are on your Home Screen. So first:</p>
+<ol>
+  <li>Open ShowWise in Safari.</li>
+  <li>Tap the Share button (a square with an arrow pointing up), then <em>Add to Home Screen</em>.</li>
+  <li>Open ShowWise from the new icon on your Home Screen, then follow the steps above.</li>
+</ol></div>
 
 <h2>Choosing what you get</h2>
-<p>Under <strong>What to notify me about</strong> you can turn each kind on or off. This applies to all your devices; emails aren't affected.</p>
-<ul>
-  <li><strong>New shifts</strong>: when you're given a shift.</li>
-  <li><strong>Shift reminders</strong>: before a shift.</li>
-  <li><strong>Declined shifts</strong>: when someone turns down a shift you look after.</li>
-  <li><strong>Added to an event</strong>: when you're added to an event's crew.</li>
-</ul>
+<p>Under <strong>What to notify me about</strong>, turn each kind on or off. This applies to all your devices. Emails aren't affected.</p>
+<div class="hw-table-wrap"><table>
+  <tr><th>Kind</th><th>When you get it</th></tr>
+  <tr><td>New shifts</td><td>When you're given a shift.</td></tr>
+  <tr><td>Shift reminders</td><td>The day before a shift.</td></tr>
+  <tr><td>Declined shifts</td><td>When someone turns down a shift you look after.</td></tr>
+  <tr><td>Added to an event</td><td>When you're added to an event's crew.</td></tr>
+</table></div>
+
+<h2>Turning them off</h2>
+<p>Go back to <strong>Settings › Notifications</strong> and turn the switch off. This only affects the device you're using.</p>
 
 <h2>Not getting them?</h2>
-<ul>
-  <li>Check notifications for your browser (or the ShowWise app) are allowed in your phone's or computer's settings.</li>
-  <li>If you blocked them by mistake, allow them again in the browser's site settings, then turn the switch back on.</li>
-  <li>Focus or Do Not Disturb modes can hide them.</li>
-</ul>
+<details class="hw-faq"><summary>The test notification never arrives.</summary>
+<div><ul>
+  <li>Check notifications are allowed for your browser (or the ShowWise icon) in your phone's or computer's settings.</li>
+  <li>Check Do Not Disturb or Focus mode isn't on.</li>
+  <li>On an iPhone, make sure you opened ShowWise from the Home Screen icon, not from Safari.</li>
+</ul></div></details>
+<details class="hw-faq"><summary>I pressed Block by mistake.</summary>
+<div><p>Your browser remembers that. Open the browser's settings for this site (often the padlock or settings icon next to the web address),
+change Notifications to Allow, reload the page, and turn the switch on again.</p></div></details>
+<details class="hw-faq"><summary>I get too many.</summary>
+<div><p>Turn off the kinds you don't need under <strong>What to notify me about</strong>.</p></div></details>

@@ -27,6 +27,9 @@ SECTIONS = [
         Topic('getting-around', 'Getting around ShowWise', 'compass',
               'The dashboard, the menu, the phone tab bar and your settings.',
               'start dashboard menu navigation phone home settings dark mode'),
+        Topic('glossary', 'Words we use', 'book-open',
+              'What “shift”, “pick list”, “QR label”, “bump-in” and other words in ShowWise mean.',
+              'glossary words meaning terms jargon dictionary explain what is'),
     ]),
     ('Events and shows', [
         Topic('events', 'Events', 'ticket',

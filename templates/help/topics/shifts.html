@@ -1,31 +1,77 @@
 {% from "help/_macros.html" import see, go with context %}
-<h2>Being put on a shift</h2>
-<p>An admin puts you on an event with a shift: a start and end time, and sometimes a role (like <em>Sound</em> or <em>Lighting</em>)
-and notes. You'll get an email, and a notification if you've turned them on (see {{ see('notifications') }}).</p>
+<p>A <strong>shift</strong> is the time you're working at an event: from when you need to arrive until you can go home.
+A shift can have a <strong>role</strong>, like Sound, Lighting or Stage crew, and notes such as “bring black clothes”.
+This page explains how you get shifts, how to answer them, and how to tell admins when you're not free.</p>
 
-<h2>Answering</h2>
-<p>New shifts show as <em>Awaiting your response</em>. Open <strong>My schedule</strong> or the event page and press:</p>
-<ul>
-  <li><span class="ui">Accept</span> if you can do it, or</li>
-  <li><span class="ui">Can't make it</span> if you can't. You can give a reason. The admins are emailed so they can find cover.</li>
-</ul>
-<p>Changed your mind? You can switch your answer any time before the shift ends.
-If you've already accepted and now can't do it, it's better to offer it as a swap: see {{ see('shift-swaps') }}.</p>
+<h2>How you get a shift</h2>
+<ol class="hw-steps">
+  <li>An admin puts you on an event and gives you a shift.</li>
+  <li>You're told by email, and by a notification on your phone if you've turned those on (see {{ see('notifications') }}).</li>
+  <li>The shift appears on your dashboard and in <strong>My schedule</strong>, marked <em>Awaiting your response</em>.</li>
+</ol>
+
+<h2>Answering a shift</h2>
+<p>Please answer every shift, so the people running the show know who's coming.</p>
+<ol class="hw-steps">
+  <li>Open <strong>My schedule</strong> from the menu (or open the event; your shifts are at the top of its Overview tab).</li>
+  <li>Find the shift. It shows the event, the date and time, the role and any notes.</li>
+  <li>Press <span class="ui">Accept</span> if you can do it. It now shows <em>Confirmed</em>.</li>
+  <li>Or press <span class="ui">Can't make it</span> if you can't. A box opens where you can give a reason (optional), like “exam that day”.
+      Press <span class="ui">Decline shift</span>. The admins are emailed so they can find someone else.</li>
+</ol>
+<p>Changed your mind? You can press the other button any time until the shift is over.</p>
+<div class="hw-tip"><strong>Already said yes but now can't go?</strong>
+<p>Rather than declining, <strong>offer it as a swap</strong>. It stays yours until someone takes it, so the show is never short.
+See {{ see('shift-swaps') }}.</p></div>
 {{ go('crew.my_schedule', 'Open My schedule', 'user-clock') }}
 
 <h2>My schedule</h2>
-<p><strong>My schedule</strong> lists all your shifts and the events you're on, day by day, with <em>Upcoming</em> and <em>Past</em> tabs.
-To see them in your phone's calendar too, see {{ see('calendar-feeds') }}.</p>
+<p><strong>My schedule</strong> is your personal list of shifts and events, grouped by day.</p>
+<ul>
+  <li><strong>Upcoming</strong> shows what's next. <strong>Past</strong> shows what you've already done.</li>
+  <li>A banner at the top tells you if any shifts are waiting for your answer.</li>
+  <li>“On crew · shift times TBC” means you're on the event but your times haven't been set yet.</li>
+  <li>Tap the event's name to open its page.</li>
+</ul>
+<p>Want your shifts in your phone's own calendar app? See {{ see('calendar-feeds') }}.</p>
 
 <h2>Reminders</h2>
-<p>You get one reminder in the 24 hours before each shift starts, by email and (if turned on) as a notification.</p>
+<p>The day before a shift, you get a reminder by email, and as a notification if you've turned those on. You get one reminder per shift.</p>
 
-<h2>Putting people on shifts</h2>
+<h2>Telling admins when you're not free</h2>
+<p>If you know you can't work on certain days (a holiday, exams, a weekly class), add them as <strong>unavailability</strong>.
+Admins see it when they're giving out shifts, so they're less likely to put you on.</p>
+<ol class="hw-steps">
+  <li>Open <strong>Calendar</strong> from the menu.</li>
+  <li>Press <span class="ui"><i class="fas fa-calendar-times"></i> My unavailability</span>.</li>
+  <li>Press <span class="ui"><i class="fas fa-plus"></i> One-off</span> for a single time (say, a family holiday), and fill in the reason, From and Until.</li>
+  <li>Or press <span class="ui"><i class="fas fa-redo"></i> Repeating</span> for something regular (say, every Tuesday evening), and choose how it repeats.</li>
+</ol>
+<p>To remove one, open My unavailability again and press the bin next to it.</p>
+
+<h2>Giving out shifts</h2>
 <div class="hw-admin"><strong>For admins</strong>
+<p>On an event's <strong>Team</strong> tab:</p>
 <ul>
-  <li>On the event's <strong>Team</strong> tab use <span class="ui">Add person</span>, <span class="ui">Bulk add shifts</span> or <span class="ui">Add all crew</span>.
-      The <i class="fas fa-plus"></i> Shift button next to a person gives them another shift.</li>
-  <li>The <strong>Roster</strong> page shows everyone's shifts across many events in one grid.</li>
-  <li>ShowWise warns you if the person has said they're unavailable, already has a shift at that time, or isn't signed off on a
-      skill the shift needs (see {{ see('training') }}). You can still go ahead after checking.</li>
-</ul></div>
+  <li><span class="ui"><i class="fas fa-user-plus"></i> Add person</span> gives one person a shift.</li>
+  <li><span class="ui">Bulk add shifts</span> gives several people the same shift at once.</li>
+  <li><span class="ui">Add all crew</span> adds everyone to the event.</li>
+  <li>The <i class="fas fa-plus"></i> Shift button next to someone gives them another shift. The pen edits a shift and the bin deletes it.</li>
+</ul>
+<p>The <strong>Roster</strong> page in the menu shows everyone's shifts across many events in one grid, which is handy for planning a busy week.</p>
+<p>Before a shift is saved, ShowWise checks and warns you if the person:</p>
+<ul>
+  <li>has said they're unavailable then,</li>
+  <li>already has a shift at the same time, or</li>
+  <li>isn't signed off on a skill the shift needs (see {{ see('training') }}).</li>
+</ul>
+<p>You can still go ahead after reading the warning. For a missing skill you're asked for a reason, which is recorded.</p></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>I pressed Can't make it by mistake.</summary>
+<div><p>Press <span class="ui">Accept</span> on the same shift. It's fine to change your answer.</p></div></details>
+<details class="hw-faq"><summary>I didn't get an email about my shift.</summary>
+<div><p>Check your junk or spam folder. Your shifts are always in My schedule, even if an email goes missing.
+Turning on notifications is a good back-up (see {{ see('notifications') }}).</p></div></details>
+<details class="hw-faq"><summary>The time on my shift is wrong.</summary>
+<div><p>Only admins can change shift times. Tell the person running the event, or leave a note on the event.</p></div></details>

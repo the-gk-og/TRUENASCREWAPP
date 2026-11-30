@@ -1,39 +1,70 @@
 {% from "help/_macros.html" import see, go with context %}
-<p>If you already have a schedule or running order in a spreadsheet or a Word document, you don't need to type it again.
-ShowWise can read <strong>Excel (.xlsx)</strong>, <strong>CSV</strong> files and <strong>tables in Word documents (.docx)</strong>.</p>
-<div class="hw-admin"><strong>For admins</strong><p>Importing changes the event, so only admins can do it. Anyone can download the templates and export.</p></div>
+<p>If you already have a schedule or running order written in a spreadsheet or a Word document, you don't need to type it into ShowWise again.
+You can bring the whole thing in from the file. This is called <strong>importing</strong>.</p>
+<p>ShowWise can read:</p>
+<ul>
+  <li><strong>Excel</strong> files (the name ends in <code>.xlsx</code>),</li>
+  <li><strong>CSV</strong> files (<code>.csv</code>), which Google Sheets and Numbers can save,</li>
+  <li><strong>Word</strong> documents (<code>.docx</code>) that have a table in them.</li>
+</ul>
+<div class="hw-admin"><strong>For admins</strong><p>Importing changes the event, so only admins can do it. Anyone can download a template or export.</p></div>
+
+<h2>Before you start</h2>
+<ul>
+  <li>Make sure the file has a <strong>heading row</strong> at the top, like “Time” and “What” for a schedule, or “Act”, “Length” and “Equipment” for a running order.
+      Your own headings are fine; see the table below.</li>
+  <li>One row per item. For a running order, list songs in the rows under their act.</li>
+  <li>If your running order is in Google Docs, choose <em>File › Download › Microsoft Word</em> first, or just copy and paste the table
+      (see {{ see('running-order') }}).</li>
+</ul>
 
 <h2>Importing a file</h2>
-<ol>
-  <li>Open the event and go to the <strong>Schedule</strong> or <strong>Running order</strong> tab.</li>
-  <li>Press <span class="ui"><i class="fas fa-file-import"></i> Import spreadsheet</span> and pick your file.
-      Or drag the file from your computer and drop it on the Schedule or Running order card.</li>
+<ol class="hw-steps">
+  <li>Open the event and tap the <strong>Schedule</strong> or <strong>Running order</strong> tab, whichever you're importing.</li>
+  <li>Press <span class="ui"><i class="fas fa-file-import"></i> Import spreadsheet</span>.</li>
+  <li>Choose your file. On a computer it's usually in your <em>Downloads</em> or <em>Documents</em> folder.</li>
+  <li>Wait a moment. You'll see how many items were added, and they appear on the tab.</li>
 </ol>
-<p>The rows are <strong>added</strong> to what's already there.</p>
+<div class="hw-tip"><strong>Quicker on a computer</strong>
+<p>Drag the file from your folder and drop it on the Schedule or Running order box. The box lights up when you're over it.</p></div>
+<p>Importing this way <strong>adds</strong> the rows to whatever is already there.</p>
 
-<h3>Replacing everything</h3>
-<p>To swap the whole schedule or running order for the contents of a file, use the
-<span class="ui"><i class="fas fa-ellipsis-h"></i></span> <strong>Import / export</strong> button at the top of the event page.
-Its import lets you choose <em>Add to what's here</em> or <em>Replace all</em>.</p>
+<h3>Replacing everything instead</h3>
+<p>To throw away what's there and use the file instead:</p>
+<ol class="hw-steps">
+  <li>Press the <span class="ui"><i class="fas fa-ellipsis-h"></i></span> button at the top of the event page (it's called <strong>Import / export</strong>).</li>
+  <li>Pick the Schedule or Running order tab in the window that opens.</li>
+  <li>Under <strong>Import</strong>, choose your file, choose <em>Replace all</em>, and press <span class="ui">Import</span>. You'll be asked to confirm.</li>
+</ol>
+<div class="hw-tip"><strong>Careful</strong><p>Replacing can't be undone. If you're not sure, export first (see below) so you have a copy.</p></div>
 
-<h2>Your own column headings work</h2>
-<p>You don't have to rename your columns. ShowWise looks at the headings and works out what each column is. For example:</p>
+<h2>Column headings ShowWise understands</h2>
+<p>You don't have to rename your columns. ShowWise reads the headings and works out what each column is. For example:</p>
 <div class="hw-table-wrap"><table>
   <tr><th>For</th><th>Headings it understands, for example</th></tr>
   <tr><td>Schedule</td><td>Time, Song, Musicians/Crew, Title, Description</td></tr>
   <tr><td>Running order</td><td>Act, Band, Name, Timing, Length, Type, Students, Performers, Equipment, Notes</td></tr>
 </table></div>
-<p>In a running order, songs listed under an act's name become that act's songs. Performers and equipment go into the act's
+<p>In a running order, songs listed under an act's name become that act's songs, and performers and equipment go into the act's
 <em>Performers</em> and <em>Equipment needed</em>.</p>
 
-<h2>If something is wrong</h2>
-<p>An import is <strong>all or nothing</strong>. If any row has a problem, nothing is changed and you get a list of every problem
-with its row number, so you can fix the file and try again. Rows marked “(example)” are ignored.</p>
+<h2>If it says there's a problem</h2>
+<p>An import is <strong>all or nothing</strong>: if any row has a problem, nothing at all is changed. You'll see a list of every problem with its row number,
+so you know exactly which rows to look at. Open the file, fix those rows, save it, and import it again.</p>
+<p>Rows marked “(example)” are always skipped, so you can leave the example rows in a template.</p>
 
-<h2>Templates and export</h2>
-<p>From <span class="ui"><i class="fas fa-ellipsis-h"></i> Import / export</span> you can:</p>
+<h2>Templates and exporting</h2>
+<p>Press the <span class="ui"><i class="fas fa-ellipsis-h"></i></span> <strong>Import / export</strong> button at the top of an event page. There you can:</p>
 <ul>
-  <li>download a <strong>blank template</strong> in Excel or CSV, with the right columns and example rows,</li>
-  <li><strong>export what's on the event now</strong> in the same layout, edit it in Excel, and import it back with <em>Replace</em>.</li>
+  <li>download a <strong>blank template</strong> as Excel or CSV. It already has the right columns and some example rows to copy;</li>
+  <li><strong>export what's on the event now</strong>, in the same layout. You can edit that file in Excel and import it back with <em>Replace all</em>.</li>
 </ul>
-<div class="hw-tip"><strong>Tip</strong><p>Replacing can't be undone. If you're unsure, export first so you have a copy.</p></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>My Word document has the running order as paragraphs, not a table.</summary>
+<div><p>Import needs a table. Either turn it into a table in Word (select the text, then <em>Insert › Table › Convert Text to Table</em>),
+or use <span class="ui">Paste a list</span> on the Running order tab and type one act per line.</p></div></details>
+<details class="hw-faq"><summary>Can I import a PDF?</summary>
+<div><p>No, ShowWise can't read the text in a PDF. You can still attach the PDF so people can see it: see {{ see('pdfs') }}.</p></div></details>
+<details class="hw-faq"><summary>I don't see the Import spreadsheet button.</summary>
+<div><p>It's only shown to admins. Send the file to an admin and ask them to import it.</p></div></details>

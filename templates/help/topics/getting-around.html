@@ -1,33 +1,87 @@
 {% from "help/_macros.html" import see, go with context %}
-<h2>Your dashboard</h2>
-<p>When you sign in you land on the <strong>Dashboard</strong>. It shows what matters to you today: your next shifts,
-anything waiting for your answer, training that needs renewing, and gear that needs attention.</p>
-{{ go('crew.dashboard', 'Open the dashboard', 'house') }}
+<p>ShowWise is where your crew organises shows: who is working when, what happens on the day, and where all the gear is.
+It works on a phone, a tablet or a computer. You don't need to install anything: it runs in your web browser
+(Chrome, Safari, Edge or Firefox).</p>
+<div class="hw-tip"><strong>New to ShowWise?</strong>
+<p>Read this page first, then {{ see('shifts') }} and {{ see('scanning') }}. Those three cover almost everything most crew do.
+If a word doesn't make sense, look in {{ see('glossary') }}.</p></div>
 
-<h2>The menu</h2>
-<p>On a computer the menu is down the left side. On a phone, tap <span class="ui"><i class="fas fa-bars"></i> More</span> in the bar at the bottom (or the <i class="fas fa-bars"></i> button at the top) to open it.
-It is split into groups:</p>
+<h2>Signing in</h2>
+<ol class="hw-steps">
+  <li>Open ShowWise in your browser. Your admin will have given you the web address.</li>
+  <li>Type your username (or email address) and your password, then press <span class="ui">Log in</span>.</li>
+  <li>Tick <em>Remember me</em> on your own phone so you don't have to sign in every time. Don't tick it on a shared computer.</li>
+</ol>
+<p>Forgotten your password? Press <span class="ui">Forgot password?</span> on the sign-in page and follow the email you're sent.</p>
+
+<h2>Your home page (the dashboard)</h2>
+<p>When you sign in you land on the <strong>Dashboard</strong>. Think of it as “what do I need to know today?”. From top to bottom it shows:</p>
 <ul>
-  <li><strong>Schedule</strong>: the calendar, all events, and <em>My schedule</em> (just your shifts).</li>
-  <li><strong>Gear</strong>: equipment, pick lists, scanning gear out and in, hired gear and consumables.</li>
-  <li><strong>Plans</strong>: stage plans.</li>
-  <li><strong>Admin</strong>: only shown to admins.</li>
+  <li><strong>Today's event or your next shift</strong>: what it is, when, where, and how long until it starts.</li>
+  <li><strong>A summary</strong>: your open tasks, your shifts this week, and events this week. Tap a number to see the list.</li>
+  <li><strong>Quick actions</strong>: big buttons for the pages people use most.</li>
+  <li><strong>Training reminders</strong>, if any of your sign-offs need renewing.</li>
+  <li><strong>Tasks</strong> you've been given.</li>
+  <li><strong>Help &amp; how-to</strong>: search these help pages, or open a common question.</li>
+  <li><strong>Upcoming events</strong>.</li>
 </ul>
-<p>On a phone there is also a bar along the bottom with the three things you need most on the night:
-<span class="ui">Today</span>, <span class="ui">Scan gear</span> and <span class="ui">Pick list</span>, plus <span class="ui">More</span> for the full menu.</p>
-<p>Can't find something? <strong>Help</strong> (this wiki) is in the menu and under your name in the top corner.</p>
+{{ go('crew.dashboard', 'Go to the dashboard', 'house') }}
+
+<h2>Finding your way around</h2>
+<h3>On a phone</h3>
+<p>Along the bottom of the screen there's a bar with four buttons:</p>
+<ul>
+  <li><span class="ui"><i class="fas fa-house"></i> Today</span> takes you back to the dashboard.</li>
+  <li><span class="ui"><i class="fas fa-qrcode"></i> Scan gear</span> opens the camera to check gear out and in.</li>
+  <li><span class="ui"><i class="fas fa-list-check"></i> Pick list</span> shows what needs packing.</li>
+  <li><span class="ui"><i class="fas fa-bars"></i> More</span> opens the full menu.</li>
+</ul>
+<h3>On a computer</h3>
+<p>The full menu is always down the left-hand side.</p>
+<h3>What's in the menu</h3>
+<ul>
+  <li><strong>Dashboard, To-do list, Training, Help</strong> at the top.</li>
+  <li><strong>Schedule</strong>: the Calendar, the list of Events, and <em>My schedule</em> (only your shifts).</li>
+  <li><strong>Gear</strong>: Equipment, Pick lists, Scan gear out / in, Hired gear and Consumables.</li>
+  <li><strong>Plans</strong>: stage plans (drawings of where everything goes on stage).</li>
+  <li><strong>Admin</strong>: only admins see this.</li>
+</ul>
+<p>There's also a search box at the top of every page. Type the name of some gear or an event to jump straight to it.</p>
 
 <h2>Your settings</h2>
-<p>Tap your name in the top corner and choose <span class="ui">Settings</span>. That's where you change your password,
-switch on dark mode or a colour-vision mode, turn on notifications for this device, get your calendar link and your scan badge.</p>
+<p>Tap your name (or the round letter) in the top right corner. The menu that opens has:</p>
+<ul>
+  <li><strong>Settings</strong>: change your password, your picture, notifications, your calendar link and your scan badge.</li>
+  <li><strong>Help</strong>: these pages.</li>
+  <li><strong>Dark mode</strong>: switch to light text on a dark background. Handy backstage, where a bright screen is distracting.</li>
+  <li><strong>Colour vision</strong>: colours that are easier to tell apart if you're colour-blind, or a high-contrast mode.</li>
+  <li><strong>Log out</strong>: always do this on a shared computer.</li>
+</ul>
 {{ go('profile.settings_page', 'Open settings', 'gear') }}
 
+<h2>Put ShowWise on your home screen</h2>
+<p>You can add ShowWise to your phone's home screen so it opens like an app:</p>
+<ul>
+  <li><strong>iPhone or iPad</strong>: open ShowWise in Safari, tap the Share button (a square with an arrow), then <em>Add to Home Screen</em>.</li>
+  <li><strong>Android</strong>: open ShowWise in Chrome, tap the three dots menu, then <em>Add to Home screen</em> or <em>Install app</em>.</li>
+</ul>
+
 <h2>No signal?</h2>
-<p>ShowWise still opens without a connection. If you scan gear while offline, the scans are saved on your phone and sent
-as soon as you are back online, from any page. Keep the app open until they've gone.</p>
+<p>Venues often have poor signal. ShowWise still opens without a connection. If you scan gear while you're offline,
+the scans are saved on your phone and sent automatically when you're back online, from any page.
+Keep ShowWise open until they've gone.</p>
 
 <h2>Who can do what</h2>
-<p>Most of ShowWise is open to every crew member: you can see events, join them, scan gear and use consumables.
-Some things are for <strong>admins</strong> only, such as putting people on shifts, editing an event's schedule and running order,
-approving shift swaps and managing equipment. These help pages point out the admin-only parts with a box like this:</p>
-<div class="hw-admin"><strong>For admins</strong><p>Admin-only steps look like this.</p></div>
+<p>Most of ShowWise is open to everyone on the crew: you can see events, join them, answer your shifts, scan gear and use consumables.
+Some things are only for <strong>admins</strong>, such as putting people on shifts, changing an event's schedule and running order,
+approving shift swaps and looking after equipment. These help pages mark the admin-only parts with a box like this:</p>
+<div class="hw-admin"><strong>For admins</strong><p>Steps only admins can do look like this. If you're not an admin you can skip them.</p></div>
+
+<h2>Common questions</h2>
+<details class="hw-faq"><summary>I can't see a button the help page talks about.</summary>
+<div><p>It's probably an admin-only button. Ask an admin to do it, or to make the change for you.
+On a phone, some buttons are further down the page, so try scrolling.</p></div></details>
+<details class="hw-faq"><summary>Something looks out of date.</summary>
+<div><p>Pull down on the page (on a phone) or press your browser's reload button to refresh it.</p></div></details>
+<details class="hw-faq"><summary>Is my information private?</summary>
+<div><p>Other crew can see your name and the shifts you're on, so shows can be organised. Your password and your calendar link are private to you.</p></div></details>
