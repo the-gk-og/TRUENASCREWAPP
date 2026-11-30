@@ -42,6 +42,7 @@ def register_blueprints(app):
     from routes.event_templates  import event_templates_bp
     from routes.labels           import labels_bp
     from routes.input_list       import input_list_bp
+    from routes.polls            import polls_bp
 
 
     app.register_blueprint(auth_bp)
@@ -75,3 +76,4 @@ def register_blueprints(app):
     app.register_blueprint(event_templates_bp)
     app.register_blueprint(labels_bp)
     app.register_blueprint(input_list_bp)
+    app.register_blueprint(polls_bp)

@@ -1241,3 +1241,75 @@ class StationBadge(db.Model):
 
     user = db.relationship('User', backref=db.backref('station_badge', uselist=False,
                                                       cascade='all, delete-orphan'))
+
+
+# ---------------------------------------------------------------------------
+# Availability polls: "Who can do these dates?"  See routes/polls.py.
+# ---------------------------------------------------------------------------
+
+class AvailabilityPoll(db.Model):
+    """A manager asks a group of people which of some dates / times they can do."""
+    __tablename__ = 'availability_poll'
+    id           = db.Column(db.Integer, primary_key=True)
+    title        = db.Column(db.String(200), nullable=False)
+    message      = db.Column(db.Text)
+    # Optional: the event this poll is for (the default target when adding the Yes people)
+    event_id     = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='SET NULL'), nullable=True, index=True)
+    audience     = db.Column(db.String(20), nullable=False, default='all')   # all | people | skills
+    audience_ids = db.Column(db.Text, nullable=False, default='[]')          # JSON user ids or skill ids
+    answer_by    = db.Column(db.DateTime, nullable=True)                     # shown to crew; not enforced
+    created_by   = db.Column(db.String(80))
+    created_at   = db.Column(db.DateTime, default=datetime.utcnow)
+    closed_at    = db.Column(db.DateTime, nullable=True)
+    closed_by    = db.Column(db.String(80))
+    reminded_at  = db.Column(db.DateTime, nullable=True)
+    event      = db.relationship('Event')
+    slots      = db.relationship('AvailabilityPollSlot', backref='poll', cascade='all, delete-orphan',
+                                 order_by='AvailabilityPollSlot.position')
+    recipients = db.relationship('AvailabilityPollRecipient', backref='poll', cascade='all, delete-orphan')
+
+    @property
+    def is_open(self) -> bool:
+        return self.closed_at is None
+
+
+class AvailabilityPollSlot(db.Model):
+    """One date / time slot in a poll; optionally one of an event's times."""
+    __tablename__ = 'availability_poll_slot'
+    id       = db.Column(db.Integer, primary_key=True)
+    poll_id  = db.Column(db.Integer, db.ForeignKey('availability_poll.id', ondelete='CASCADE'),
+                         nullable=False, index=True)
+    label    = db.Column(db.String(150))
+    start    = db.Column(db.DateTime, nullable=False)
+    end      = db.Column(db.DateTime, nullable=True)
+    all_day  = db.Column(db.Boolean, default=False)
+    event_id = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='SET NULL'), nullable=True)
+    position = db.Column(db.Integer, default=0)
+    event     = db.relationship('Event')
+    responses = db.relationship('AvailabilityPollResponse', backref='slot', cascade='all, delete-orphan')
+
+
+class AvailabilityPollRecipient(db.Model):
+    """Someone asked in a poll (fixed when the poll is sent, so later sign-ups aren't chased)."""
+    __tablename__ = 'availability_poll_recipient'
+    __table_args__ = (db.UniqueConstraint('poll_id', 'user_id', name='uq_poll_recipient'),)
+    id       = db.Column(db.Integer, primary_key=True)
+    poll_id  = db.Column(db.Integer, db.ForeignKey('availability_poll.id', ondelete='CASCADE'),
+                         nullable=False, index=True)
+    user_id  = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    added_at = db.Column(db.DateTime, default=datetime.utcnow)
+    user = db.relationship('User', backref=db.backref('poll_invites', cascade='all, delete-orphan'))
+
+
+class AvailabilityPollResponse(db.Model):
+    """One person's Yes / Maybe / No for one slot, with an optional note."""
+    __tablename__ = 'availability_poll_response'
+    __table_args__ = (db.UniqueConstraint('slot_id', 'user_id', name='uq_poll_response'),)
+    id         = db.Column(db.Integer, primary_key=True)
+    slot_id    = db.Column(db.Integer, db.ForeignKey('availability_poll_slot.id', ondelete='CASCADE'),
+                           nullable=False, index=True)
+    user_id    = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    answer     = db.Column(db.String(5), nullable=False)        # yes | maybe | no
+    note       = db.Column(db.String(300))
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    user = db.relationship('User', backref=db.backref('poll_responses', cascade='all, delete-orphan'))

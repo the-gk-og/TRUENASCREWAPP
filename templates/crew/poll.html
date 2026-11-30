@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+{% block title %}{{ poll.title }} - ShowWise{% endblock %}
+
+{% block content %}
+{% include "crew/_poll_style.html" %}
+<style>
+    .pg-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+    .pg { border-collapse: separate; border-spacing: 0; font-size: .88rem; min-width: 100%; }
+    .pg th, .pg td { padding: .45rem .55rem; border-bottom: 1px solid var(--border); text-align: center; vertical-align: top; color: var(--text-primary); background: var(--bg-card); }
+    .pg thead th { font-weight: 600; min-width: 8.5rem; }
+    .pg thead th .when { display: block; font-weight: 400; font-size: .78rem; color: var(--text-secondary); }
+    .pg th.who, .pg td.who { text-align: left; position: sticky; left: 0; z-index: 1; min-width: 9rem; border-right: 1px solid var(--border); }
+    .pg td.who .sub { display: block; font-size: .76rem; color: var(--text-muted); }
+    .pg-cell { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 50%; font-weight: 700; }
+    .pg-cell.yes   { background: var(--success); color: #fff; }
+    .pg-cell.maybe { background: var(--warning); color: #111; }
+    .pg-cell.no    { background: var(--danger); color: #fff; }
+    .pg-cell.none  { border: 1px dashed var(--border); color: var(--text-muted); }
+    .pg-note { display: block; max-width: 11rem; margin: .2rem auto 0; font-size: .76rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+    .pg-tot td, .pg-tot th { background: var(--bg-nav-hover, var(--bg-card)); font-size: .82rem; }
+    .pg-tot .t { display: block; white-space: nowrap; }
+    .pg-tot .t.yes { color: var(--success); font-weight: 700; }
+    .pg-add { margin-top: .35rem; white-space: nowrap; }
+    .pg-legend { display: flex; gap: .9rem; flex-wrap: wrap; font-size: .82rem; color: var(--text-secondary); margin-top: .6rem; }
+    .pg-legend span { display: inline-flex; align-items: center; gap: .3rem; }
+    .pg-legend .pg-cell { width: 1.2rem; height: 1.2rem; font-size: .7rem; }
+    .pl-waiting { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .pl-waiting span { padding: .15rem .6rem; border: 1px solid var(--border); border-radius: 999px; font-size: .84rem; }
+    .pl-msg { white-space: pre-line; color: var(--text-secondary); margin-top: .3rem; }
+    .pa-people { display: grid; gap: .25rem; max-height: 14rem; overflow: auto; padding: .4rem; border: 1px solid var(--border); border-radius: var(--radius); }
+    .pa-people label { display: flex; gap: .45rem; align-items: center; font-weight: 400; margin: 0; }
+    .pa-people .tag { font-size: .75rem; color: var(--text-secondary); }
+    .pl-answer-card { max-width: 40rem; }
+</style>
+
+<div class="sw-head">
+    <div>
+        <a class="sw-crumb" href="{{ url_for('polls.polls_list') }}"><i class="fas fa-arrow-left"></i> Availability polls</a>
+        <h1>{{ poll.title }}</h1>
+        <p>
+            <span class="pl-badge {{ 'open' if poll.is_open else 'closed' }}">{{ 'Open' if poll.is_open else 'Closed' }}</span>
+            {% if poll.event %} · for <a href="{{ url_for('events.event_detail', id=poll.event.id) }}">{{ poll.event.title }}</a>{% endif %}
+            {% if poll.answer_by %} · answer by {{ poll.answer_by.strftime('%a %d %b') }}{% endif %}
+            {% if manager and view == 'results' %} · asked by {{ poll.created_by }}{% endif %}
+        </p>
+        {% if poll.message %}<p class="pl-msg">{{ poll.message }}</p>{% endif %}
+    </div>
+    {% if manager %}
+    <div class="sw-head-actions">
+        {% if view == 'results' and asked %}<a class="btn btn-secondary" href="{{ url_for('polls.poll_page', poll_id=poll.id, view='answer') }}"><i class="fas fa-pen"></i> My answers</a>{% endif %}
+        {% if view == 'answer' %}<a class="btn btn-secondary" href="{{ url_for('polls.poll_page', poll_id=poll.id) }}"><i class="fas fa-table-cells"></i> Results</a>{% endif %}
+        {% if view == 'results' %}
+        {% if poll.is_open %}
+        {% set to_remind = waiting|rejectattr('id', 'equalto', current_user.id)|list|length %}
+        <button type="button" class="btn btn-secondary" id="plRemind"{% if not to_remind %} disabled{% endif %} title="Send a reminder to everyone still to answer"><i class="far fa-bell"></i> Remind {{ to_remind }}</button>
+        <button type="button" class="btn btn-secondary" id="plClose"><i class="fas fa-lock"></i> Close poll</button>
+        {% else %}
+        <button type="button" class="btn btn-secondary" id="plReopen"><i class="fas fa-lock-open"></i> Reopen</button>
+        {% endif %}
+        <button type="button" class="btn btn-danger" id="plDelete"><i class="fas fa-trash"></i> Delete</button>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+{% if view == 'answer' %}
+<section class="card pl-answer-card">
+    <div class="sw-section-head">
+        <h2>Can you do these?</h2>
+        <span class="pl-progress" data-poll-progress="{{ poll.id }}">{{ mine|length }} of {{ poll.slots|length }} answered</span>
+    </div>
+    {% if not poll.is_open %}<p class="pl-progress" style="margin-bottom:.6rem">This poll is closed, so answers can't be changed.</p>{% endif %}
+    {% set poll_ap = ap %}
+    {% include "crew/_poll_answer.html" %}
+    {% if poll.is_open %}<p class="pl-progress" style="margin:.75rem 0 0">Each answer saves as you tap it. Tap it again to clear it.</p>{% endif %}
+</section>
+<script defer src="{{ asset('js/polls.js') }}"></script>
+{% else %}
+
+{% if waiting and poll.is_open %}
+<section class="card">
+    <div class="sw-section-head"><h2>Still to answer <span class="count">({{ waiting|length }})</span></h2>
+        {% if poll.reminded_at %}<span class="pl-progress">Last reminder {{ poll.reminded_at.strftime('%a %d %b, %H:%M') }}</span>{% endif %}</div>
+    <div class="pl-waiting">{% for u in waiting %}<span>{{ u.shown_name }}</span>{% endfor %}</div>
+</section>
+{% endif %}
+
+<section class="card">
+    <div class="sw-section-head"><h2>Answers <span class="count">({{ grid.rows|length }} {{ 'person' if grid.rows|length == 1 else 'people' }})</span></h2></div>
+    {% if grid.rows %}
+    <div class="pg-wrap">
+    <table class="pg">
+        <thead>
+            <tr>
+                <th class="who" scope="col">Person</th>
+                {% for s in poll.slots %}<th scope="col">{{ ap.slot_title(s) }}{% if s.label %}<span class="when">{{ ap.slot_when(s) }}</span>{% endif %}</th>{% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in grid.rows %}
+            <tr>
+                <td class="who">{{ row.user.shown_name }}{% if not row.asked %}<span class="sub">not asked</span>{% elif row.answered < poll.slots|length %}<span class="sub">{{ row.answered }}/{{ poll.slots|length }} answered</span>{% endif %}</td>
+                {% for s in poll.slots %}
+                {% set r = row.cells[s.id] %}
+                <td>
+                    {% if r %}
+                    <span class="pg-cell {{ r.answer }}" title="{{ r.answer|capitalize }}{% if r.note %}: {{ r.note }}{% endif %}">
+                        <i class="fas fa-{{ {'yes': 'check', 'maybe': 'question', 'no': 'xmark'}[r.answer] }}" aria-hidden="true"></i>
+                        <span class="sr-only">{{ r.answer|capitalize }}</span>
+                    </span>
+                    {% if r.note %}<span class="pg-note">{{ r.note }}</span>{% endif %}
+                    {% else %}
+                    <span class="pg-cell none" title="No answer">–</span>
+                    {% endif %}
+                </td>
+                {% endfor %}
+            </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr class="pg-tot">
+                <th class="who" scope="row">Totals</th>
+                {% for s in poll.slots %}
+                {% set t = grid.totals[s.id] %}
+                <td>
+                    <span class="t yes">{{ t.yes }} yes</span>
+                    <span class="t">{{ t.maybe }} maybe · {{ t.no }} no</span>
+                    {% if t.waiting %}<span class="t" style="color:var(--text-muted)">{{ t.waiting }} waiting</span>{% endif %}
+                    <button type="button" class="btn btn-primary btn-sm pg-add" data-assign="{{ s.id }}"{% if not t.yes and not t.maybe %} disabled{% endif %}>
+                        <i class="fas fa-user-plus"></i> Add Yes people
+                    </button>
+                </td>
+                {% endfor %}
+            </tr>
+        </tfoot>
+    </table>
+    </div>
+    <div class="pg-legend">
+        <span><span class="pg-cell yes"><i class="fas fa-check"></i></span> Yes</span>
+        <span><span class="pg-cell maybe"><i class="fas fa-question"></i></span> Maybe</span>
+        <span><span class="pg-cell no"><i class="fas fa-xmark"></i></span> No</span>
+        <span><span class="pg-cell none">–</span> No answer yet</span>
+    </div>
+    {% else %}
+    <div class="tr-empty">Nobody was asked.</div>
+    {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if view == 'results' %}
+{% set slot_data = [] %}
+{% for s in poll.slots %}
+{% set _ = slot_data.append({
+    'id': s.id, 'title': ap.slot_title(s), 'all_day': s.all_day,
+    'start': s.start.isoformat(timespec='minutes'), 'end': s.end.isoformat(timespec='minutes') if s.end else None,
+    'event_id': s.event_id or poll.event_id }) %}
+{% endfor %}
+{% set people_by_slot = {} %}
+{% for s in poll.slots %}
+{% set lst = [] %}
+{% for row in grid.rows %}{% set r = row.cells[s.id] %}{% if r and r.answer in ('yes', 'maybe') %}{% set _ = lst.append({'id': row.user.id, 'name': row.user.shown_name, 'answer': r.answer, 'note': r.note or ''}) %}{% endif %}{% endfor %}
+{% set _ = people_by_slot.update({s.id|string: lst}) %}
+{% endfor %}
+<script>
+(function () {
+  const POLL = {{ poll.id }};
+  const SLOTS = {{ slot_data|tojson }};
+  const PEOPLE = {{ people_by_slot|tojson }};
+  const EVENTS = {{ events|tojson }};
+  const post = (url, data) => SW.api('POST', url, data || {});
+  const btn = (id) => document.getElementById(id);
+
+  if (btn('plClose')) btn('plClose').onclick = () => SW.run(() => post(`/api/polls/${POLL}/close`), 'Poll closed').then((r) => r && SW.reloadSoon());
+  if (btn('plReopen')) btn('plReopen').onclick = () => SW.run(() => post(`/api/polls/${POLL}/reopen`), 'Poll reopened').then((r) => r && SW.reloadSoon());
+  if (btn('plRemind')) btn('plRemind').onclick = async () => {
+    const r = await SW.run(() => post(`/api/polls/${POLL}/remind`));
+    if (r) SW.toast(r.reminded ? `Reminder sent to ${r.reminded} ${r.reminded === 1 ? 'person' : 'people'}` : 'Everyone has answered');
+    if (r) SW.reloadSoon();
+  };
+  if (btn('plDelete')) btn('plDelete').onclick = async () => {
+    if (!await SW.confirm('Delete this poll and everyone\'s answers? This can\'t be undone.', { okText: 'Delete poll', danger: true })) return;
+    const r = await SW.run(() => SW.api('DELETE', `/api/polls/${POLL}`), 'Poll deleted');
+    if (r) location.href = '/polls';
+  };
+
+  const fmt = (iso) => iso ? iso.replace('T', ' ') : '';
+
+  function assignDialog(slot) {
+    const people = PEOPLE[String(slot.id)] || [];
+    const d = SW.dialog({ title: `Add to an event: ${slot.title}`, wide: true });
+    const form = document.createElement('form');
+    form.className = 'sw-form';
+    const evOpts = EVENTS.map((e) => `<option value="${e.id}"${e.id === slot.event_id ? ' selected' : ''}>${SW.esc(e.title)} (${e.start.slice(0, 10)})</option>`).join('');
+    form.innerHTML = `
+      <div class="sw-field"><label for="paEv">Event <span class="req">*</span></label>
+        <select id="paEv" name="event_id" required><option value="">Choose an event…</option>${evOpts}</select></div>
+      <div class="sw-field"><label for="paShift">Shift</label><select id="paShift" name="shift"></select></div>
+      <div id="paNew">
+        <div class="sw-field"><label for="paRole">Role</label><input id="paRole" name="role" maxlength="100" placeholder="e.g. Crew, Sound"></div>
+        <div class="sw-row">
+          <div class="sw-field half"><label for="paStart">Starts</label><input id="paStart" name="start" type="datetime-local"></div>
+          <div class="sw-field half"><label for="paEnd">Ends</label><input id="paEnd" name="end" type="datetime-local"></div>
+        </div>
+      </div>
+      <div class="sw-field"><label for="paStatus">Status</label><select id="paStatus" name="status">
+        <option value="pending">Waiting for them to accept</option><option value="accepted">Accepted</option><option value="confirmed">Confirmed</option></select></div>
+      <div class="sw-field"><span class="pn-label" style="font-weight:600;font-size:.9rem">People</span>
+        <div class="pa-people">${people.map((p) => `<label><input type="checkbox" value="${p.id}"${p.answer === 'yes' ? ' checked' : ''}>
+          ${SW.esc(p.name)} <span class="tag">${p.answer === 'yes' ? 'Yes' : 'Maybe'}${p.note ? ' · ' + SW.esc(p.note) : ''}</span></label>`).join('')}</div></div>
+      <div class="sw-error" role="alert" hidden></div>
+      <div class="sw-actions"><button type="button" class="btn btn-secondary" data-cancel>Cancel</button>
+        <button type="submit" class="btn btn-primary">Add to event</button></div>`;
+    d.body.appendChild(form);
+    const $ = (s) => form.querySelector(s);
+    const err = $('.sw-error');
+    $('[data-cancel]').onclick = () => d.close();
+
+    function fillShifts() {
+      const ev = EVENTS.find((e) => String(e.id) === $('#paEv').value);
+      const opts = ['<option value="">A new shift (times below)</option>'];
+      (ev ? ev.shifts : []).forEach((s) => opts.push(`<option value="${s.id}">Same as: ${SW.esc(s.role || s.title)} · ${SW.esc(fmt(s.start))}–${SW.esc(s.end.slice(11))}${s.open ? ' (open)' : ''}</option>`));
+      $('#paShift').innerHTML = opts.join('');
+      const useSlot = !slot.all_day && slot.end;
+      $('#paStart').value = useSlot ? slot.start : (ev ? ev.start : '');
+      $('#paEnd').value = useSlot ? slot.end : (ev ? ev.end : '');
+      toggleNew();
+    }
+    function toggleNew() { $('#paNew').hidden = !!$('#paShift').value; }
+    $('#paEv').addEventListener('change', fillShifts);
+    $('#paShift').addEventListener('change', toggleNew);
+    fillShifts();
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const eventId = Number($('#paEv').value);
+      const ids = [...form.querySelectorAll('.pa-people input:checked')].map((c) => Number(c.value));
+      const fail = (m) => { err.textContent = m; err.hidden = false; };
+      if (!eventId) return fail('Choose an event');
+      if (!ids.length) return fail('Tick at least one person');
+      const shiftId = $('#paShift').value ? Number($('#paShift').value) : null;
+      if (!shiftId && $('#paEnd').value <= $('#paStart').value) return fail('The shift must end after it starts');
+      err.hidden = true;
+      const includeMaybe = people.some((p) => p.answer === 'maybe' && ids.includes(p.id));
+      const send = (who, force, reason) => post(`/api/polls/${POLL}/slots/${slot.id}/assign`, Object.assign({
+        event_id: eventId, user_ids: who, include_maybe: includeMaybe, status: $('#paStatus').value,
+        force, skill_override_reason: reason || '',
+      }, shiftId ? { shift_id: shiftId } : { role: $('#paRole').value, start: $('#paStart').value, end: $('#paEnd').value }));
+      try {
+        const first = await send(ids, false);
+        let added = first.added, skipped = first.skipped || [];
+        const clashes = skipped.filter((s) => s.clash);
+        if (clashes.length) {
+          const ok = await SW.confirm(`${clashes.length === 1 ? 'This person has' : 'These people have'} a clash and ${clashes.length === 1 ? 'was' : 'were'} not added:\n\n${clashes.map((c) => '• ' + c.name + (c.conflicts ? ' (' + c.conflicts.join('; ') + ')' : '')).join('\n')}\n\nAdd anyway?`,
+            { title: 'Scheduling clash', okText: 'Add anyway', danger: true });
+          if (ok) {
+            const again = await send(clashes.map((c) => c.user_id), true);
+            added += again.added;
+            skipped = skipped.filter((s) => !s.clash).concat(again.skipped || []);
+          }
+        }
+        const untrained = skipped.filter((s) => s.skill);
+        if (untrained.length) {
+          const reason = await SW.skillOverrideReason(`${untrained.length === 1 ? 'This person isn’t' : 'These people aren’t'} signed off for this shift and ${untrained.length === 1 ? 'was' : 'were'} not added:\n${untrained.map((s) => `• ${s.name}: ${s.reason}`).join('\n')}`);
+          if (reason) {
+            const again = await send(untrained.map((s) => s.user_id), true, reason);
+            added += again.added;
+            skipped = skipped.filter((s) => !s.skill).concat(again.skipped || []);
+          }
+        }
+        d.close();
+        const left = skipped.length ? ` · ${skipped.length} not added (${skipped.map((s) => s.name).join(', ')})` : '';
+        SW.toast(`Added ${added} ${added === 1 ? 'person' : 'people'} to the event${left}`, skipped.length && !added ? 'error' : 'ok');
+      } catch (ex) {
+        if (ex !== SW.CANCEL) fail(ex.message || 'Something went wrong');
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-assign]').forEach((b) => b.addEventListener('click', () => {
+    const slot = SLOTS.find((s) => String(s.id) === b.dataset.assign);
+    if (slot) assignDialog(slot);
+  }));
+})();
+</script>
+{% endif %}
+{% endblock %}

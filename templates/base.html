@@ -101,6 +101,7 @@
                 {{ nav('calendar.calendar', 'calendar', 'Calendar') }}
                 {{ nav('events.events_list', 'ticket', 'Events', ['events.events_list', 'events.event_detail']) }}
                 {{ nav('crew.my_schedule', 'user-clock', 'My schedule') }}
+                {{ nav('polls.polls_list', 'square-poll-vertical', 'Availability', ['polls.polls_list', 'polls.poll_page', 'polls.new_poll'], polls_to_answer()|length) }}
                 {% if current_user.is_admin %}{{ nav('roster.roster_page', 'table-cells', 'Roster') }}{% endif %}
             </div>
             <div class="nav-section">
