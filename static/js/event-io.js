@@ -81,14 +81,22 @@
   function dropZone(kind) {
     const card = document.querySelector(`.ev-pane[data-pane="${kind}"] .card`);
     if (!card) return;
-    let depth = 0;
+    // dragover repeats while a file is held over the card; once it stops (left, dropped elsewhere,
+    // Esc pressed, dragged out of the window) the highlight goes, so it can never get stuck on.
+    let timer = null;
+    const off = () => { clearTimeout(timer); card.classList.remove('sw-drop-on'); };
     const hasFile = (e) => [...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files');
-    card.addEventListener('dragenter', (e) => { if (!hasFile(e)) return; e.preventDefault(); depth++; card.classList.add('sw-drop-on'); });
-    card.addEventListener('dragover', (e) => { if (!hasFile(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
-    card.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; card.classList.remove('sw-drop-on'); } });
+    card.addEventListener('dragover', (e) => {
+      if (!hasFile(e)) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+      card.classList.add('sw-drop-on');
+      clearTimeout(timer); timer = setTimeout(off, 250);
+    });
+    window.addEventListener('dragend', off);
+    window.addEventListener('drop', off);
     card.addEventListener('drop', (e) => {
       if (!hasFile(e)) return;
-      e.preventDefault(); depth = 0; card.classList.remove('sw-drop-on');
+      e.preventDefault(); off();
       const f = e.dataTransfer.files[0];
       if (f) EventIO.importFile(kind, f);
     });
