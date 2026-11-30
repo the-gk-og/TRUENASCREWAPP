@@ -46,6 +46,7 @@
   <button type="button" role="tab" data-tab="tasks" aria-selected="false">Tasks <span class="n" data-task-count>{{ tasks_done }}/{{ tasks|length }}</span></button>
   <button type="button" role="tab" data-tab="schedule" aria-selected="false">Schedule <span class="n">{{ schedules|length }}</span></button>
   <button type="button" role="tab" data-tab="run" aria-selected="false">Running order <span class="n">{{ run_order.count }}</span></button>
+  <button type="button" role="tab" data-tab="inputs" aria-selected="false">Inputs <span class="n" data-il-count>…</span></button>
   <button type="button" role="tab" data-tab="notes" aria-selected="false">Notes <span class="n">{{ notes|length }}</span></button>
 </nav>
 
@@ -283,6 +284,8 @@
   </div>
 </section>
 
+{% include 'crew/_input_list.html' %}
+
 <section class="ev-pane" data-pane="notes" hidden>
   <!-- NOTES -->
   <div class="card">
@@ -308,6 +311,7 @@
 <script src="{{ url_for('static', filename='js/event-io.js') }}"></script>
 <script src="{{ url_for('static', filename='js/event-tasks.js') }}"></script>
 <script src="{{ url_for('static', filename='js/running-order.js') }}"></script>
+<script src="{{ url_for('static', filename='js/input-list.js') }}"></script>
 <script>
 const D = JSON.parse(document.getElementById('page-data').textContent);
 const EV = D.event;

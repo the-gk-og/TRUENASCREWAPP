@@ -1,0 +1,30 @@
+{# The event's input list and mic plan (routes/input_list.py, static/js/input-list.js). Inputs and mics only. #}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/input-list.css') }}">
+<section class="ev-pane" data-pane="inputs" hidden>
+  <div class="card" id="ilRoot" data-event="{{ event.id }}" data-manage="{{ 'true' if can_manage else 'false' }}">
+    <div class="sw-card-head"><h3><i class="fas fa-microphone"></i> Input list (<span data-il-count>0</span>)</h3>
+      <div class="sw-actions-bar">
+        {% if can_manage %}
+        <button class="btn btn-sm btn-primary" data-il="suggest" title="Read each act's performers and equipment and suggest channels"><i class="fas fa-wand-magic-sparkles"></i>Suggest from running order</button>
+        <button class="btn btn-sm btn-ghost" data-il="add"><i class="fas fa-plus"></i>Add channel</button>
+        <button class="btn btn-sm btn-ghost" data-il="renumber" title="Number the channels 1, 2, 3… in this order"><i class="fas fa-arrow-down-1-9"></i>Renumber</button>
+        {% endif %}
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('input_list.export_csv', event_id=event.id) }}" download><i class="fas fa-file-csv"></i>CSV</a>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('input_list.export_pdf', event_id=event.id) }}" download><i class="fas fa-file-pdf"></i>PDF</a>
+        {% if can_manage %}<button class="btn btn-sm btn-ghost" data-il="clear" title="Delete every channel"><i class="fas fa-trash"></i>Clear</button>{% endif %}
+      </div></div>
+    <div id="ilChannels"><div class="sw-empty">Loading…</div></div>
+  </div>
+
+  <div class="card">
+    <div class="sw-card-head"><h3><i class="fas fa-list-ol"></i> Per act</h3></div>
+    <div id="ilActs"></div>
+  </div>
+
+  <div class="card">
+    <div class="sw-card-head"><h3><i class="fas fa-microphone-lines"></i> Radio mics</h3></div>
+    <div id="ilRadio"></div>
+  </div>
+  <datalist id="ilKinds">{% for k in ['Dynamic (SM58)', 'Dynamic (SM57)', 'Beta 58', 'Condenser', 'Small condenser', 'Kick mic (dynamic)', 'DI', 'DI (stereo)', 'Radio handheld', 'Radio headset', 'Radio lapel', 'Boundary mic', 'Shotgun'] %}<option value="{{ k }}">{% endfor %}</datalist>
+  <datalist id="ilStands">{% for k in ['Tall boom', 'Short boom', 'Straight', 'Clip', 'Table stand', 'Hung', 'Floor'] %}<option value="{{ k }}">{% endfor %}</datalist>
+</section>
