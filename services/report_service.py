@@ -296,8 +296,18 @@ def _run(event):
             extra.append(('TOPPADDING', (0, len(rows)), (-1, len(rows)), 2))
             extra.append(('BOTTOMPADDING', (0, len(rows)), (-1, len(rows)), 2))
             extra.append(('LINEBELOW', (0, len(rows)), (-1, len(rows)), 0.25, SHADE))
+        co = act.get('changeover')
+        if co and co['changes']:                            # what changes on stage before the next act
+            lines = [f"<b>Changeover to {escape(co['to_title'])}</b>"
+                     + (f" (about {co['minutes']} min)" if co['gap_id'] is None and co['minutes'] else '')]
+            for label, key in (('On', 'add'), ('Off', 'remove'), ('Stays', 'keep')):
+                if co[key]:
+                    lines.append(f"<b>{label}:</b> " + escape(', '.join(x['text'] for x in co[key])))
+            rows.append([''] + ([''] if timed else []) + [Paragraph('<br/>'.join(lines), S['small']), '']
+                        + ([''] if actual else []))
+            extra.append(('LEFTPADDING', (2 if timed else 1, len(rows)), (2 if timed else 1, len(rows)), 16))
 
-    head = ['#'] + (['Starts'] if timed else []) + ['Act / song', 'Length'] + (['Actual'] if actual else [])
+    head =['#'] + (['Starts'] if timed else []) + ['Act / song', 'Length'] + (['Actual'] if actual else [])
     fixed = 10 * mm + (20 * mm if timed else 0) + 22 * mm + (30 * mm if actual else 0)
     widths = [10 * mm] + ([20 * mm] if timed else []) + [WIDTH - fixed, 22 * mm] + ([30 * mm] if actual else [])
     out = [_table(head, rows, widths, extra=extra)]

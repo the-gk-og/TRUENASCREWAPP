@@ -29,6 +29,7 @@ from datetime import datetime, timedelta
 
 from extensions import db
 from models import CrewRunItem
+from services import changeover
 from services.report_service import duration_minutes, run_start_for
 
 QUIET_KINDS = ('changeover', 'interval', 'break', 'intermission', 'doors', 'curfew')
@@ -123,6 +124,7 @@ def plan(event) -> dict:
         acts.append(a)
         clock += timedelta(minutes=length or 0)
 
+    changeover.annotate(acts)                             # what changes on stage between acts
     flat = [x for a in acts for x in [a, *a['songs']]]
     live = [x for x in flat if x['live']]
     current = live[-1] if live else None                 # the song on now, else the act
