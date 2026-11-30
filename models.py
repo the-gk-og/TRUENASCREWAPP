@@ -837,6 +837,38 @@ class CrewRunItem(db.Model):
     )
 
 
+class InputChannel(db.Model):
+    """One line of an event's input list: a mixer channel and what is plugged into it.
+
+    Built by hand or suggested from the running order's equipment lines (services/input_list.py).
+    ``radio`` marks a radio mic, so the radio plan can show who has it in each act.
+    """
+    id           = db.Column(db.Integer, primary_key=True)
+    event_id     = db.Column(db.Integer, db.ForeignKey('event.id'), nullable=False, index=True)
+    channel      = db.Column(db.Integer)                    # desk channel number
+    source       = db.Column(db.String(120), nullable=False)  # 'Vocal 1', 'Kick', 'Backing track'
+    kind         = db.Column(db.String(120))                # mic or DI type: 'SM58', 'DI', 'Radio headset'
+    stand        = db.Column(db.String(80))
+    notes        = db.Column(db.Text)
+    radio        = db.Column(db.Boolean, default=False)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment.id', ondelete='SET NULL'), nullable=True)
+    created_at   = db.Column(db.DateTime, default=datetime.utcnow)
+    event = db.relationship('Event', backref=db.backref('input_channels', cascade='all, delete-orphan'))
+    equipment = db.relationship('Equipment')
+    uses = db.relationship('ActInput', backref='channel_row', cascade='all, delete-orphan')
+
+
+class ActInput(db.Model):
+    """An act using a channel: what it is for in that act and who is on it (radio mic plan)."""
+    __table_args__ = (db.UniqueConstraint('channel_id', 'act_id', name='uq_act_input'),)
+    id         = db.Column(db.Integer, primary_key=True)
+    channel_id = db.Column(db.Integer, db.ForeignKey('input_channel.id'), nullable=False, index=True)
+    act_id     = db.Column(db.Integer, db.ForeignKey('crew_run_item.id'), nullable=False, index=True)
+    label      = db.Column(db.String(120))                  # 'Lead vocal', 'Backing track'
+    performer  = db.Column(db.String(120))
+    act = db.relationship('CrewRunItem', backref=db.backref('inputs', cascade='all, delete-orphan'))
+
+
 class CastRunItem(db.Model):
     id            = db.Column(db.Integer, primary_key=True)
     event_id      = db.Column(db.Integer, db.ForeignKey('event.id'), nullable=False)
