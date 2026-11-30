@@ -271,6 +271,10 @@ def _run(event):
     for act in p['acts']:
         title = escape(act['title']) + (f"  <font size=8 color='#5b6472'>{escape(act['kind'].upper())}</font>" if act['kind'] else '')
         what = [Paragraph(title, S['big'])]
+        if act.get('performers'):
+            what.append(Paragraph('<b>Who:</b> ' + escape(', '.join(act['performers'].split('\n'))), S['small']))
+        if act.get('equipment'):
+            what.append(Paragraph('<b>Needs:</b> ' + escape(', '.join(act['equipment'].split('\n'))), S['small']))
         if act['description']:
             what.append(_p(act['description'], 'small'))
         if act['notes']:

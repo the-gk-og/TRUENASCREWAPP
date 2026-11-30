@@ -818,6 +818,8 @@ class CrewRunItem(db.Model):
     duration     = db.Column(db.String(50))
     kind         = db.Column('cue_type', db.String(50))     # Band, Changeover, Interval... (was "cue type")
     notes        = db.Column(db.Text)
+    performers   = db.Column(db.Text)                       # who is in it (an act's band members, a class...)
+    equipment    = db.Column(db.Text)                       # what it needs: mics, amps, backing track...
     started_at   = db.Column(db.DateTime)
     ended_at     = db.Column(db.DateTime)
     created_at   = db.Column(db.DateTime, default=datetime.utcnow)

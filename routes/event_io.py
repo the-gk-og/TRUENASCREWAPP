@@ -66,7 +66,8 @@ KINDS = {
     'run': {
         'label': 'Running order', 'sheet': 'Running order', 'slug': 'running-order',
         'columns': [('title', 'Title', 36), ('duration', 'Length', 14), ('kind', 'Type', 16),
-                    ('description', 'Description', 50), ('notes', 'Notes', 40)],
+                    ('description', 'Description', 50), ('notes', 'Notes', 40),
+                    ('performers', 'Performers', 30), ('equipment', 'Equipment', 36)],
         'required': ('title',),
     },
 }
@@ -85,6 +86,9 @@ ALIASES = {
         'kind': {'type', 'kind', 'cue type', 'cue', 'department', 'dept', 'segment'},
         'description': {'description', 'details', 'detail', 'desc'},
         'notes': {'notes', 'note', 'comments', 'comment'},
+        'performers': {'performers', 'performer', 'students', 'who', 'cast', 'artists', 'members', 'people'},
+        'equipment': {'equipment', 'equipment requirements', 'requirements', 'needs', 'tech', 'gear',
+                      'technical requirements'},
     },
 }
 
@@ -350,6 +354,8 @@ def _build(kind: str, rows: list[list], event: Event):
                     'duration': _text(_cell(row, cols, 'duration')),
                     'kind': _text(_cell(row, cols, 'kind')),
                     'notes': _text(_cell(row, cols, 'notes')),
+                    'performers': _text(_cell(row, cols, 'performers')),
+                    'equipment': _text(_cell(row, cols, 'equipment')),
                 })
                 if payload['kind'].strip().lower() in SONG_TYPES:
                     payload['kind'], payload['_song'] = '', True
@@ -441,7 +447,8 @@ def _example_rows(kind: str, event: Event) -> list[list]:
             [None, time(18, 0), 'Show start (example)', 'Leave Date blank to use the event\'s day.'],
         ]
     return [
-        ['The Openers (example)', '30 min', 'Band', 'Support act', 'Own drum kit'],
+        ['The Openers (example)', '30 min', 'Band', 'Support act', 'Own drum kit', 'Sam, Alex, Jo',
+         '2 vocal mics\nBass amp'],
         ['First Song (example)', '4:00', 'Song', '', ''],
         ['Second Song (example)', '3:30', 'Song', '', 'Acoustic guitar'],
         ['Changeover (example)', '15 min', 'Changeover', '', ''],
@@ -485,7 +492,7 @@ def _xlsx(kind: str, event: Event, rows: list[list], *, template: bool) -> io.By
                 c.number_format = 'hh:mm'
             elif key in ('duration', 'kind'):
                 c.number_format = '@'
-            if key in ('description', 'notes'):
+            if key in ('description', 'notes', 'performers', 'equipment'):
                 c.alignment = Alignment(wrap_text=True, vertical='top')
             else:
                 c.alignment = Alignment(vertical='top')
@@ -577,7 +584,8 @@ def _current_rows(kind: str, event_id: int) -> list[list]:
         return [[s.scheduled_time.date(), s.scheduled_time.time().replace(second=0, microsecond=0),
                  s.title, s.description or ''] for s in items]
     from services.running_order import sequence
-    return [[r.title, r.duration or '', 'Song' if r.parent_id else (r.kind or ''), r.description or '', r.notes or '']
+    return [[r.title, r.duration or '', 'Song' if r.parent_id else (r.kind or ''), r.description or '', r.notes or '',
+             r.performers or '', r.equipment or '']
             for r in sequence(event_id)]
 
 

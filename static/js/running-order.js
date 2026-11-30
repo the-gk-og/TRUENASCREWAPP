@@ -110,6 +110,8 @@
         <div class="ro-main">
           <div class="ro-title">${esc(a.title)}${a.kind ? ` <span class="sw-chip ro-kind">${esc(a.kind)}</span>` : ''}</div>
           <div class="ro-meta">${length}${songs}${actual(a)}</div>
+          ${a.performers ? `<div class="ro-notes ro-who" title="Performers"><i class="fas fa-users"></i> ${esc(a.performers.split('\n').join(', '))}</div>` : ''}
+          ${a.equipment ? `<div class="ro-notes ro-needs" title="Equipment needed"><i class="fas fa-plug"></i> ${esc(a.equipment.split('\n').join(', '))}</div>` : ''}
           ${a.description ? `<div class="ro-notes">${esc(a.description)}</div>` : ''}
           ${a.notes ? `<div class="ro-notes sw-muted">${esc(a.notes)}</div>` : ''}
         </div>
@@ -229,7 +231,6 @@
   }
 
   /* ---------------------------------------------------------------- adding */
-  const SONG_MARK = /^\s*(?:[-•*–]|\t|\s{2,})\s*/;
   async function addAct(v) {
     return SW.api('POST', `/events/${CFG.eventId}/crew-run/add`, v);
   }
@@ -254,31 +255,58 @@
     });
   }
 
+  // A table copied from Word, Excel or Google Docs arrives as HTML on the clipboard: keep its
+  // cells (line breaks inside a cell matter: "Concert Band:" then its songs) so the server can
+  // read the columns by their headings. Anything else is sent as typed text.
+  function tableFromHtml(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const table = doc.querySelector('table');
+    if (!table) return null;
+    const cellText = (cell) => {
+      const c = cell.cloneNode(true);
+      c.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+      c.querySelectorAll('p, li, div, h1, h2, h3, h4, h5, h6').forEach((b) => b.append('\n'));
+      return c.textContent.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+    };
+    const rows = [...table.querySelectorAll('tr')].map((tr) => [...tr.children]
+      .filter((c) => /^T[DH]$/.test(c.tagName)).map(cellText));
+    return rows.filter((r) => r.some((c) => c)).length ? rows : null;
+  }
+
   async function paste() {
-    const r = await SW.form({
+    let table = null, pasted = null;
+    const done = SW.form({
       title: 'Paste a running order', submitText: 'Add these', wide: true,
-      fields: [{ type: 'info', text: 'One line per act. Put songs under their act, starting with “-” (or indented). '
-                 + 'Add more with a tab or “|”: Act | Length | Type | Notes, and for songs: - Song | Length | Notes. '
-                 + 'A table copied from Word or Excel works too.' },
+      fields: [{ type: 'info', text: 'Copy the running order table from Word, Excel or Google Docs and paste it here: '
+                 + 'columns like Act, Name, Timing, Performers/Students and Equipment are picked up from the headings, '
+                 + 'and songs listed under an act\u2019s name become its songs. Or type one act per line '
+                 + '(Act | Length | Type | Notes) with its songs under it starting with \u201c-\u201d.' },
                { name: 'text', label: 'Running order', type: 'textarea', rows: 12, required: true,
                  placeholder: 'The Openers | 30 min | Band\n- First song | 3:45\n- Second song | 4:10\nChangeover | 15 min | Changeover\nHeadliner | 60 min | Band\n- Opener | 4:00' }],
       onSubmit: async (v) => {
-        const lines = v.text.split('\n').filter((l) => l.trim());
-        if (!lines.length) throw new Error('Nothing to add');
-        let act = P.acts.length ? P.acts[P.acts.length - 1].id : null, n = 0;
-        for (const raw of lines) {
-          const song = SONG_MARK.test(raw);
-          const cells = raw.replace(SONG_MARK, '').replace(/^\s*\d+[.)]\s+/, '').split(/\t|\s*\|\s*/).map((c) => c.trim());
-          if (!cells[0]) continue;
-          const title = cells[0].slice(0, 200), duration = (cells[1] || '').slice(0, 50);
-          if (song && act) await addSong(act, { title, duration, notes: cells.slice(2).join(' ') });
-          else act = (await addAct({ title, duration, kind: (cells[2] || '').slice(0, 50), notes: cells[3] || '' })).id;
-          n += 1;
-        }
-        return n;
+        const useTable = table && v.text === pasted;
+        const r = await SW.api('POST', `/events/${CFG.eventId}/running-order/import`,
+          useTable ? { table } : { text: v.text });
+        return r;
       },
     });
-    if (r) { SW.toast(`${r} line${r === 1 ? '' : 's'} added`); refresh(); }
+    const ta = [...document.querySelectorAll('.sw-dialog textarea[name="text"]')].pop();
+    if (ta) {
+      ta.addEventListener('paste', (e) => {
+        const html = e.clipboardData && e.clipboardData.getData('text/html');
+        const rows = html ? tableFromHtml(html) : null;
+        if (!rows) { table = null; return; }
+        e.preventDefault();
+        table = rows;
+        pasted = rows.map((r) => r.map((c) => c.replace(/\n/g, ' / ')).join(' | ')).join('\n');
+        ta.value = pasted;
+      });
+    }
+    const r = await done;
+    if (r) {
+      SW.toast(`Added ${r.acts} act${r.acts === 1 ? '' : 's'}` + (r.songs ? ` and ${r.songs} song${r.songs === 1 ? '' : 's'}` : ''));
+      refresh();
+    }
   }
 
   async function edit(id) {

@@ -1114,6 +1114,8 @@ def _run_payload(data: dict) -> dict:
         'duration': clean_text(data.get('duration'), 'Length', 50),
         'kind': clean_text(kind, 'Type', 50),
         'notes': str(data.get('notes') or '').strip(),
+        # Only touched when sent, so an older form (or the quick-add row) never wipes them
+        **{k: str(data.get(k) or '').strip() for k in ('performers', 'equipment') if k in data},
     }
 
 
@@ -1162,6 +1164,29 @@ def add_crew_run_item(event_id):
     db.session.add(item)
     db.session.commit()
     return jsonify({'success': True, 'id': item.id, 'order_number': item.order_number, 'parent_id': parent_id})
+
+
+@events_bp.route('/events/<int:event_id>/running-order/import', methods=['POST'])
+@login_required
+@crew_required
+@manager_required
+def import_running_order(event_id):
+    """Add a pasted running order to the end: {"table": [[cells], ...]} (a table copied from Word,
+    Excel or Docs) or {"text": "..."} (typed lines). See running_order.parse_table / parse_text."""
+    Event.query.get_or_404(event_id)
+    data = body()
+    table = data.get('table')
+    if table is not None:
+        if not isinstance(table, list) or not all(isinstance(r, list) for r in table):
+            raise ApiError('Expected a table: a list of rows')
+        acts = running_order.parse_table([[str(c) if c is not None else '' for c in r] for r in table])
+    else:
+        acts = running_order.parse_text(str(data.get('text') or ''))
+    if not acts:
+        raise ApiError('Nothing to add: no acts found in what was pasted')
+    added = running_order.import_acts(event_id, acts)
+    db.session.commit()
+    return jsonify({'success': True, **added})
 
 
 @events_bp.route('/events/crew-run/<int:item_id>/edit', methods=['PUT'])

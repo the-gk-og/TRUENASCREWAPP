@@ -23,6 +23,8 @@ last finish, once the show is over) with its planned time.
 """
 from __future__ import annotations
 
+import re
+
 from datetime import datetime, timedelta
 
 from extensions import db
@@ -90,6 +92,7 @@ def plan(event) -> dict:
             'id': item.id, 'n': n, 'parent_id': None,
             'title': item.title, 'duration': item.duration or '', 'kind': item.kind or '',
             'description': item.description or '', 'notes': item.notes or '',
+            'performers': item.performers or '', 'equipment': item.equipment or '',
             'minutes': duration_minutes(item.duration), 'length': length,
             'planned': at, 'planned_end': at + timedelta(minutes=length) if length is not None else None,
             'started_at': item.started_at, 'ended_at': item.ended_at,
@@ -258,10 +261,172 @@ def copy_to(src_event_id: int, dst_event_id: int) -> None:
     """Copy a running order to another event (planned parts only, not the actual times)."""
     for act, songs in tree(src_event_id):
         new = CrewRunItem(event_id=dst_event_id, order_number=act.order_number, title=act.title,
-                          description=act.description, duration=act.duration, kind=act.kind, notes=act.notes)
+                          description=act.description, duration=act.duration, kind=act.kind, notes=act.notes,
+                          performers=act.performers, equipment=act.equipment)
         db.session.add(new)
         db.session.flush()
         for s in songs:
             db.session.add(CrewRunItem(event_id=dst_event_id, parent_id=new.id, order_number=s.order_number,
                                        title=s.title, description=s.description, duration=s.duration,
-                                       kind=s.kind, notes=s.notes))
+                                       kind=s.kind, notes=s.notes, performers=s.performers,
+                                       equipment=s.equipment))
+
+
+# ---------------------------------------------------------------------------
+# Importing a running order pasted from Word / Excel / Google Docs, or typed as text
+# ---------------------------------------------------------------------------
+
+MAX_IMPORT_ROWS = 300
+SONG_MARK = re.compile(r'^\s*(?:[-•*–]|\d+\s*[-–.)])\s*')       # "- Song", "• Song", "1- Song", "2. Song", "3) Song"
+_NUMBERED_SONGS = re.compile(r'(?<=[a-z\'’)!?])(?=\d+\s*[-–.)]\s*\S)')  # "Dreams2- Scarborough" -> two lines
+_HEADERS = {
+    'number':     ('#', 'no', 'no.', 'number', 'act', 'act #', 'act no', 'item', 'order', 'slot'),
+    'title':      ('name', 'group', 'title', 'band', 'performance', 'piece', 'what', 'segment', 'act name'),
+    'duration':   ('timing', 'time', 'length', 'duration', 'mins', 'minutes'),
+    'performers': ('students', 'performers', 'who', 'cast', 'artist', 'artists', 'members', 'people'),
+    'equipment':  ('equipment', 'requirements', 'needs', 'tech', 'gear', 'technical', 'production'),
+    'kind':       ('type', 'kind', 'category'),
+    'notes':      ('notes', 'comments', 'other'),
+}
+
+_TEXT_SONG = re.compile(r'^\s*[-•*–]\s*|^(?:\t|\s{2,})(?=\S)')    # a typed song line: "- Song" or indented
+_PLAIN_COLS = {0: 'title', 1: 'duration', 2: 'kind', 3: 'notes'}   # no header: Name | Length | Type | Notes
+
+
+def _header_field(cell: str) -> str | None:
+    words = re.sub(r'[^a-z#./ ]+', ' ', cell.lower()).replace('/', ' ').split()
+    text = ' '.join(words)
+    for field, keys in _HEADERS.items():
+        if field == 'number':
+            if text in keys:
+                return field
+        elif any(k in words or k == text for k in keys):
+            return field
+    return None
+
+
+def _header_map(row: list[str]) -> dict[int, str] | None:
+    """{column: field} if this row looks like a table header, else None."""
+    found = {i: f for i, c in enumerate(row) if c.strip() and (f := _header_field(c))}
+    fields = set(found.values())
+    if len(found) < 2 or len(found) < len([c for c in row if c.strip()]) - 1:
+        return None
+    if 'title' not in fields:                    # "Act | Timing | Students": the Act column is the name
+        num = [i for i, f in found.items() if f == 'number']
+        if not num:
+            return None
+        found[num[0]] = 'title'
+    return found
+
+
+def _lines(cell: str) -> list[str]:
+    out = []
+    for line in str(cell or '').replace('\r', '\n').split('\n'):
+        out += [x.strip() for x in _NUMBERED_SONGS.sub('\n', line).split('\n')]
+    return [x for x in out if x]
+
+
+def _clean_title(text: str) -> str:
+    return re.sub(r'\s*[:\-–]\s*$', '', text).strip()
+
+
+def _join(cell: str) -> str:
+    return '\n'.join(_lines(cell))
+
+
+def parse_table(rows: list[list[str]], cols: dict[int, str] | None = None) -> list[dict]:
+    """Rows of cells (a table copied from Word, Excel or Docs) -> [{act fields, 'songs': [...]}].
+
+    A header row ("Act | Group/name | Timing | Students | Equipment") decides the columns; without
+    one the columns are Name | Length | Type | Notes, after an optional leading number column.
+    A name cell with several lines is an act and its songs ("Concert Band:" then "1- Haydn ...").
+    A row with one cell (often a merged "INTERVAL" row) is a segment of its own.
+    """
+    rows = [[str(c or '') for c in r] for r in rows if any(str(c or '').strip() for c in r)][:MAX_IMPORT_ROWS]
+    for i, r in enumerate(rows[:3] if cols is None else []):
+        if (m := _header_map(r)):
+            cols, rows = m, rows[i + 1:]
+            break
+    if cols is None:
+        numbered = sum(1 for r in rows if len(r) > 1 and re.fullmatch(r'\s*\d+[.)]?\s*', r[0]))
+        off = 1 if rows and numbered >= max(1, len(rows) // 2) else 0
+        cols = {off + i: f for i, f in _PLAIN_COLS.items()}
+
+    acts = []
+    for r in rows:
+        filled = [c for c in r if c.strip()]
+        if len(filled) == 1 and not re.fullmatch(r'\s*\d+[.)]?\s*', filled[0]):
+            title_lines = _lines(filled[0])
+            act = {'title': _clean_title(title_lines[0]), 'songs': []}
+            for extra in title_lines[1:]:
+                act['songs'].append({'title': SONG_MARK.sub('', extra)})
+        else:
+            got = {f: r[i] for i, f in cols.items() if i < len(r)}
+            title_lines = _lines(got.get('title', ''))
+            if not title_lines:
+                continue
+            act = {'title': _clean_title(SONG_MARK.sub('', title_lines[0])) or title_lines[0],
+                   'duration': (_lines(got.get('duration', '')) or [''])[0],
+                   'kind': ' '.join(_lines(got.get('kind', ''))),
+                   'performers': _join(got.get('performers', '')),
+                   'equipment': _join(got.get('equipment', '')),
+                   'notes': _join(got.get('notes', '')),
+                   'songs': [{'title': SONG_MARK.sub('', x)} for x in title_lines[1:] if SONG_MARK.sub('', x)]}
+        if not act.get('kind') and re.fullmatch(r'(?i)interval|intermission|break|changeover', act['title']):
+            act['kind'] = act['title'].title()
+        acts.append(act)
+    return acts
+
+
+def parse_text(text: str) -> list[dict]:
+    """Typed text: one act per line ("Act | Length | Type | Notes", tabs work too), songs under
+    their act starting with "-" or indented ("- Song | Length | Notes"). A header line is skipped."""
+    acts: list[dict] = []
+    lines = [l for l in str(text or '').replace('\r', '').split('\n') if l.strip()][:MAX_IMPORT_ROWS]
+    table = []
+    for raw in lines:
+        is_song = bool(table) and bool(_TEXT_SONG.match(raw))
+        cells = [c.strip() for c in re.split(r'\t|\s*\|\s*', _TEXT_SONG.sub('', raw).strip())]
+        if is_song:
+            table.append(('song', cells))
+        else:
+            table.append(('act', cells))
+    head = None
+    if table and table[0][0] == 'act' and (m := _header_map(table[0][1])):
+        head, table = m, table[1:]
+    for kind, cells in table:
+        if kind == 'song' and acts:
+            acts[-1]['songs'].append({'title': cells[0], 'duration': cells[1] if len(cells) > 1 else '',
+                                      'notes': ' '.join(cells[2:])})
+            continue
+        if not head:
+            cells[0] = re.sub(r'^\s*\d+[.)]\s+', '', cells[0])
+        acts += parse_table([cells], head or _PLAIN_COLS)
+    return acts
+
+
+def import_acts(event_id: int, acts: list[dict]) -> dict:
+    """Add parsed acts (and their songs) to the end of the running order."""
+    n_acts = n_songs = 0
+    order = next_number(event_id, None)
+    for a in acts:
+        title = (a.get('title') or '').strip()[:200]
+        if not title:
+            continue
+        act = CrewRunItem(event_id=event_id, order_number=order, title=title,
+                          duration=(a.get('duration') or '').strip()[:50] or None,
+                          kind=(a.get('kind') or '').strip()[:50] or None,
+                          notes=(a.get('notes') or '').strip() or None,
+                          performers=(a.get('performers') or '').strip() or None,
+                          equipment=(a.get('equipment') or '').strip() or None)
+        db.session.add(act)
+        db.session.flush()
+        order += 1
+        n_acts += 1
+        for sn, s in enumerate((x for x in a.get('songs', []) if (x.get('title') or '').strip()), start=1):
+            db.session.add(CrewRunItem(event_id=event_id, parent_id=act.id, order_number=sn,
+                                       title=s['title'].strip()[:200],
+                                       duration=(s.get('duration') or '').strip()[:50] or None,
+                                       notes=(s.get('notes') or '').strip() or None))
+            n_songs += 1
+    return {'acts': n_acts, 'songs': n_songs}
