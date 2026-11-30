@@ -84,23 +84,46 @@
   SW.reloadSoon = () => setTimeout(() => location.reload(), 300);
 
   // ---------------------------------------------------------------- toasts
-  SW.toast = function (msg, type) {
+  // SW.toast(msg, type, {action: {label, onClick}}): the action adds a button (e.g. Undo)
+  // and keeps the toast up a little longer; clicking it runs onClick and dismisses the toast.
+  SW.toast = function (msg, type, opts) {
     let box = document.querySelector('.sw-toasts');
     if (!box) { box = el('div', 'sw-toasts'); document.body.appendChild(box); }
     const t = el('div', `sw-toast ${type === 'error' ? 'error' : 'ok'}`);
     t.setAttribute('role', 'status');
     t.textContent = msg;
+    const hide = () => { t.classList.add('out'); setTimeout(() => t.remove(), 250); };
+    const action = opts && opts.action;
+    if (action) {
+      const b = el('button', 'sw-toast-action'); b.type = 'button'; b.textContent = action.label || 'Undo';
+      b.onclick = () => { b.disabled = true; hide(); action.onClick(); };
+      t.appendChild(b);
+    }
     box.appendChild(t);
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, type === 'error' ? 5000 : 2800);
+    setTimeout(hide, action ? 7000 : type === 'error' ? 5000 : 2800);
   };
 
   // --------------------------------------------------------------- dialogs
   const stack = [];
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && stack.length) stack[stack.length - 1].close();
+    if (e.key === 'Escape' && stack.length) stack[stack.length - 1].requestClose();
+  });
+  // Leaving the page while a dialog holds unsaved typing asks the browser to warn.
+  window.addEventListener('beforeunload', (e) => {
+    if (stack.some((d) => d.isDirty())) { e.preventDefault(); e.returnValue = ''; }
   });
 
-  function openDialog({ title, wide, onClose }) {
+  // Typing into a field counts as a change; search boxes and [data-sw-nodirty] don't.
+  const countsAsChange = (t) => t && t.matches && t.matches('input, textarea, select')
+    && t.type !== 'search' && !t.closest('[data-sw-nodirty]');
+
+  /**
+   * SW.dialog({title, wide, onClose, isDirty}) -> {el, body, setTitle, close, requestClose, isDirty, markClean}
+   * close() always closes. requestClose() (Esc, the ×, a click outside) first asks
+   * "Discard your changes?" when the person has typed into it. Pass isDirty() to
+   * decide that yourself; by default any typing in the dialog counts.
+   */
+  function openDialog({ title, wide, onClose, isDirty }) {
     const overlay = el('div', 'sw-overlay');
     const dlg = el('div', `sw-dialog${wide ? ' wide' : ''}`);
     dlg.setAttribute('role', 'dialog');
@@ -118,13 +141,36 @@
       el: dlg, body: bodyEl, setTitle: (t) => { h.textContent = t; },
       close() {
         const i = stack.indexOf(api);
-        if (i >= 0) stack.splice(i, 1);
+        if (i < 0) return;
+        stack.splice(i, 1);
         overlay.remove();
         if (!stack.length) document.body.classList.remove('sw-noscroll');
         if (onClose) onClose();
       },
+      isDirty: () => (isDirty ? !!isDirty(touched) : touched),
+      markClean() { touched = false; },
+      async requestClose() {
+        if (asking || stack[stack.length - 1] !== api) return;
+        if (api.isDirty()) {
+          asking = true;
+          const ok = await SW.confirm('What you typed here will be lost.', {
+            title: 'Discard your changes?', okText: 'Discard', cancelText: 'Keep editing', danger: true });
+          asking = false;
+          if (!ok) return;
+        }
+        api.close();
+      },
     };
-    x.addEventListener('click', () => api.close());
+    let touched = false, asking = false;
+    const touch = (e) => { if (e.isTrusted && countsAsChange(e.target)) touched = true; };
+    dlg.addEventListener('input', touch);
+    dlg.addEventListener('change', touch);
+    x.addEventListener('click', () => api.requestClose());
+    // a click outside the dialog closes it (only when the press also started outside,
+    // so drag-selecting text out of a field doesn't)
+    let downOutside = false;
+    overlay.addEventListener('mousedown', (e) => { downOutside = e.target === overlay; });
+    overlay.addEventListener('click', (e) => { if (downOutside && e.target === overlay) api.requestClose(); downOutside = false; });
     stack.push(api);
     return api;
   }
@@ -138,7 +184,8 @@
       const p = el('p', 'sw-confirm-text'); p.textContent = message;
       if (opts.html) p.innerHTML = opts.html;
       const foot = el('div', 'sw-actions');
-      const no = el('button', 'btn btn-secondary', 'Cancel'); no.type = 'button';
+      const no = el('button', 'btn btn-secondary'); no.type = 'button';
+      no.textContent = opts.cancelText || 'Cancel';
       const yes = el('button', `btn ${opts.danger ? 'btn-danger' : 'btn-primary'}`); yes.type = 'button';
       yes.textContent = opts.okText || 'Confirm';
       no.onclick = () => d.close();
@@ -263,8 +310,11 @@
    */
   SW.form = function (cfg) {
     return new Promise((resolve) => {
-      let result = null;
-      const d = openDialog({ title: cfg.title, wide: cfg.wide, onClose: () => resolve(result) });
+      let result = null, snapshot = null, saving = false;
+      // changed = the person typed something and the values differ from what it opened with.
+      // While saving it isn't: onSubmit may navigate away (e.g. to the new item's page).
+      const formDirty = (touched) => !saving && touched && snapshot !== null && snap() !== snapshot;
+      const d = openDialog({ title: cfg.title, wide: cfg.wide, onClose: () => resolve(result), isDirty: formDirty });
       const form = el('form', 'sw-form');
       const values = cfg.values || {};
       const nodes = {};
@@ -463,6 +513,8 @@
       form.append(err, foot);
       d.body.appendChild(form);
       refresh();
+      const snap = () => JSON.stringify(read(), (k, v) => (v instanceof File ? `${v.name}:${v.size}` : v));
+      snapshot = snap();
       const first = form.querySelector('input:not([type=checkbox]),select,textarea');
       if (first) setTimeout(() => first.focus(), 30);
 
@@ -473,6 +525,7 @@
         submit.disabled = true;
         const label = submit.textContent;
         submit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving…';
+        saving = true;
         try {
           const r = await cfg.onSubmit(read());
           result = r === undefined ? true : r;
@@ -480,6 +533,7 @@
         } catch (ex) {
           if (ex !== SW.CANCEL) { err.textContent = ex.message || 'Something went wrong'; err.hidden = false; }
         } finally {
+          saving = false;
           submit.disabled = false; submit.textContent = label;
         }
       });
@@ -695,10 +749,10 @@
   };
 
   /** Window with everyone listed: tick people, set one shift, add it to all of them. */
-  SW.bulkShiftForm = function ({ event, users }) {
+  SW.bulkShiftForm = function ({ event, users, paste }) {
     return new Promise((resolve) => {
       let result = null;
-      const d = openDialog({ title: 'Bulk add shifts', wide: true, onClose: () => resolve(result) });
+      const d = openDialog({ title: paste ? 'Add people from a list' : 'Bulk add shifts', wide: true, onClose: () => resolve(result) });
       const uid = 'b' + Math.random().toString(36).slice(2, 7);
       const form = el('form', 'sw-form');
 
@@ -710,6 +764,14 @@
            <button type="button" class="btn btn-sm btn-ghost" data-bulk="all">Select all</button>
            <button type="button" class="btn btn-sm btn-ghost" data-bulk="crew">Crew only</button>
            <button type="button" class="btn btn-sm btn-ghost" data-bulk="none">Clear</button>
+           <button type="button" class="btn btn-sm btn-ghost" data-bulk="paste" aria-expanded="false"><i class="fas fa-paste"></i> Paste names</button>
+         </div>
+         <div class="sw-paste" hidden>
+           <label for="${uid}-paste">Paste names, one per line or separated by commas</label>
+           <textarea id="${uid}-paste" rows="4" placeholder="e.g. Sam Jones, Priya, alex.k"></textarea>
+           <div class="sw-paste-go"><button type="button" class="btn btn-sm btn-secondary" data-bulk="match"><i class="fas fa-user-check"></i> Find these people</button>
+             <span class="sw-hint">Names or usernames. Capitals and extra spaces don't matter.</span></div>
+           <div class="sw-paste-results" aria-live="polite"></div>
          </div>
          <div class="sw-bulk-list" role="group" aria-label="People"></div>
          <div class="sw-hint sw-bulk-count"></div>`;
@@ -743,9 +805,60 @@
         const q = search.value.trim().toLowerCase();
         list.querySelectorAll('.sw-bulk-row').forEach((r) => { r.hidden = !!q && !r.dataset.name.includes(q); });
       });
+      // ---- paste a list of names: match them on the server, then tick the people found
+      const pastePanel = picker.querySelector('.sw-paste');
+      const pasteBox = pastePanel.querySelector('textarea');
+      const pasteOut = pastePanel.querySelector('.sw-paste-results');
+      const pasteBtn = picker.querySelector('[data-bulk="paste"]');
+      const boxFor = (id) => list.querySelector(`input[type=checkbox][value="${id}"]`);
+      const tick = (id, on) => { const c = boxFor(id); if (c) c.checked = on; };
+      const showPaste = (on) => {
+        pastePanel.hidden = !on; pasteBtn.setAttribute('aria-expanded', String(on));
+        if (on) setTimeout(() => pasteBox.focus(), 30);
+      };
+      const who = (u) => SW.esc(u.name) + (u.name.toLowerCase() !== u.username.toLowerCase() ? ` <span class="sw-muted">(${SW.esc(u.username)})</span>` : '')
+        + (u.on_event ? ' <span class="sw-chip ok">On event</span>' : '');
+      const matchNames = async (btn) => {
+        if (!pasteBox.value.trim()) { pasteBox.focus(); return; }
+        btn.disabled = true;
+        try {
+          const r = await SW.api('POST', `/events/${event.id}/team/match-names`, { text: pasteBox.value });
+          const by = (st) => r.entries.filter((x) => x.status === st);
+          const matched = by('matched'), unsure = by('ambiguous'), missing = by('not_found');
+          search.value = ''; list.querySelectorAll('.sw-bulk-row').forEach((row) => { row.hidden = false; });
+          matched.forEach((x) => tick(x.users[0].id, true));
+          let html = '';
+          if (matched.length) html += `<div class="sw-paste-group ok"><strong><i class="fas fa-check"></i> Found (${matched.length})</strong><ul>${
+            matched.map((x) => `<li>${who(x.users[0])}${norm(x.input) !== norm(x.users[0].name) ? ` <span class="sw-muted">from “${SW.esc(x.input)}”</span>` : ''}</li>`).join('')}</ul></div>`;
+          if (unsure.length) html += `<div class="sw-paste-group warn"><strong><i class="fas fa-circle-question"></i> Pick who you meant (${unsure.length})</strong><ul>${
+            unsure.map((x, i) => `<li><label for="${uid}-amb${i}">“${SW.esc(x.input)}”</label>
+              <select id="${uid}-amb${i}" data-amb="${i}"><option value="">Skip</option>${
+                x.users.map((u) => `<option value="${u.id}">${SW.esc(u.name)}${u.name.toLowerCase() !== u.username.toLowerCase() ? ` (${SW.esc(u.username)})` : ''}${u.on_event ? ' · on event' : ''}</option>`).join('')}</select></li>`).join('')}</ul></div>`;
+          if (missing.length) html += `<div class="sw-paste-group bad"><strong><i class="fas fa-user-slash"></i> Not found (${missing.length})</strong><ul>${
+            missing.map((x) => `<li>“${SW.esc(x.input)}”</li>`).join('')}</ul>
+            <div class="sw-hint">Check the spelling, or they may not have an account yet. Cast members are added from the Cast page.</div></div>`;
+          pasteOut.innerHTML = html;
+          pasteOut.querySelectorAll('[data-amb]').forEach((sel) => {
+            const x = unsure[Number(sel.dataset.amb)];
+            let was = '';
+            if (x.users.length === 1) { sel.value = String(x.users[0].id); }   // only part of one name fit: suggest it
+            const apply = () => { if (was) tick(was, false); if (sel.value) tick(sel.value, true); was = sel.value; refreshCount(); };
+            sel.addEventListener('change', apply);
+            apply();
+          });
+          refreshCount();
+        } catch (ex) {
+          pasteOut.innerHTML = `<div class="sw-error">${SW.esc(ex.message || 'Could not match those names')}</div>`;
+        } finally { btn.disabled = false; }
+      };
+      const norm = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      if (paste) showPaste(true);
+
       picker.addEventListener('click', (e) => {
         const b = e.target.closest('[data-bulk]');
         if (!b) return;
+        if (b.dataset.bulk === 'paste') { showPaste(pastePanel.hidden); return; }
+        if (b.dataset.bulk === 'match') { matchNames(b); return; }
         if (b.dataset.bulk === 'none') boxes().forEach((c) => { c.checked = false; });
         else visibleRows().forEach((r) => {
           if (b.dataset.bulk === 'all' || r.dataset.role === 'crew') r.querySelector('input').checked = true;
@@ -780,7 +893,7 @@
       form.append(picker, fields, err, foot);
       d.body.appendChild(form);
       refreshCount();
-      setTimeout(() => search.focus(), 30);
+      if (!paste) setTimeout(() => search.focus(), 30);
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();

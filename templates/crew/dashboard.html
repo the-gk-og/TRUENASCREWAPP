@@ -56,8 +56,8 @@
     .dash-date { margin: 0.15rem 0 0; font-size: 0.85rem; color: var(--text-secondary); }
 
     /* ---------- Next shift ---------- */
+    .dash-top { grid-area: next; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
     .dash-next {
-        grid-area: next;
         background: var(--bg-card);
         border: 1px solid var(--border);
         border-left: 4px solid var(--primary);
@@ -112,6 +112,9 @@
         text-decoration: none;
     }
     .dash-btn:active { transform: scale(0.98); }
+    .dash-btn.ghost { background: transparent; color: var(--primary); border: 1px solid var(--border); }
+    .dash-btns { display: flex; flex-wrap: wrap; gap: 0 .6rem; }
+    .dash-countdown.soon { background: var(--primary); color: #fff; }
 
     /* ---------- Today's event: three big buttons ---------- */
     .dash-today-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin-top: 1rem; }
@@ -339,6 +342,7 @@
         </div>
     </header>
 
+    <div class="dash-top">
     <!-- An event is on today: lead with it, and the three things people do at one -->
     {% if today_event %}
     <section class="dash-next dash-today" aria-label="Today's event">
@@ -356,39 +360,31 @@
             <a class="dash-big" href="{{ url_for('events.event_detail', id=today_event.id) }}"><i class="fas fa-circle-info"></i><span>Event details<small>times, crew, notes</small></span></a>
         </div>
     </section>
-    {% else %}
-    <!-- Your next shift -->
-    <section class="dash-next" aria-label="Your next shift">
-        {% if next_event %}
-        {% set days_until = (next_event.event_date.date() - now.date()).days %}
-        <div class="dash-eyebrow">Your next shift</div>
+    {% endif %}
+
+    <!-- Your next shift: your own next call time, counting down -->
+    {% if next_shift %}
+    {% set sh = next_shift.shift %}
+    <section class="dash-next" id="dashNextShift" aria-label="Your next shift">
+        <div class="dash-eyebrow">Your next shift{% if next_shift.status == 'pending' %} · not confirmed yet{% endif %}</div>
         <div class="dash-next-row">
-            <h2 class="dash-next-title">{{ next_event.title }}</h2>
-            <span class="dash-countdown">
-                {% if days_until <= 0 %}Today{% elif days_until == 1 %}Tomorrow{% else %}In {{ days_until }} days{% endif %}
-            </span>
+            <h2 class="dash-next-title">{{ sh.event.title }}</h2>
+            <span class="dash-countdown" data-start="{{ sh.shift_date.isoformat() }}" data-end="{{ sh.shift_end_date.isoformat() }}">{{ next_shift_countdown }}</span>
         </div>
         <ul class="dash-meta">
-            <li><i class="far fa-clock"></i>
-                {{ next_event.event_date.strftime('%a %d %b') }}{% if not next_event.all_day %}, {{ next_event.event_date.strftime('%I:%M %p').lstrip('0') }}{% else %} · All day{% endif %}
-            </li>
-            {% if next_event.location %}
-            <li><i class="fas fa-map-marker-alt"></i> {{ next_event.location }}</li>
-            {% endif %}
+            <li><i class="fas fa-user-tag"></i> {{ sh.role or sh.title or 'Crew' }}</li>
+            <li><i class="far fa-clock"></i> Call {{ sh.shift_date.strftime('%a %d %b, %I:%M %p').replace(', 0', ', ') }}{% if sh.shift_end_date %} – {{ sh.shift_end_date.strftime('%I:%M %p').lstrip('0') }}{% endif %}</li>
+            {% if next_shift_location %}<li><i class="fas fa-map-marker-alt"></i> {{ next_shift_location }}</li>{% endif %}
         </ul>
-        <a class="dash-btn" href="{{ url_for('events.event_detail', id=next_event.id) }}">
-            View details <i class="fas fa-arrow-right"></i>
-        </a>
-        {% else %}
-        <div class="dash-eyebrow">Your next shift</div>
-        <p class="dash-next-title" style="margin-top:.35rem;">Nothing scheduled for you</p>
-        <p class="dash-meta" style="margin-top:.4rem;">You're not assigned to any upcoming events.</p>
-        <a class="dash-btn" href="{{ url_for('calendar.calendar') }}">
-            <i class="far fa-calendar"></i> Open calendar
-        </a>
-        {% endif %}
+        <div class="dash-btns">
+            <a class="dash-btn" href="{{ url_for('events.event_detail', id=sh.event_id) }}">View event <i class="fas fa-arrow-right"></i></a>
+            {% if next_shift_location %}
+            <a class="dash-btn ghost" href="https://www.google.com/maps/search/?api=1&amp;query={{ next_shift_location|urlencode }}" target="_blank" rel="noopener noreferrer"><i class="fas fa-diamond-turn-right"></i> Directions</a>
+            {% endif %}
+        </div>
     </section>
     {% endif %}
+    </div>
 
     <!-- Stats -->
     <section class="dash-stats" aria-label="Summary">
@@ -572,6 +568,30 @@
 </div>
 
 <script>
+    // "in 2 days 3 h" / "in 45 min" until the next shift's call time, kept live
+    (function () {
+        var el = document.querySelector('#dashNextShift .dash-countdown');
+        if (!el) return;
+        var start = new Date(el.dataset.start), end = new Date(el.dataset.end);
+        function tick() {
+            var now = new Date(), mins = Math.ceil((start - now) / 60000);
+            var text;
+            if (mins <= 0) text = now < end ? 'On now' : 'Finished';
+            else if (mins < 60) text = 'in ' + mins + ' min';
+            else if (mins < 1440) {
+                var h = Math.floor(mins / 60), m = mins % 60;
+                text = 'in ' + h + ' h' + (m ? ' ' + m + ' min' : '');
+            } else {
+                var d = Math.floor(mins / 1440), hh = Math.floor((mins % 1440) / 60);
+                text = 'in ' + d + (d === 1 ? ' day' : ' days') + (hh ? ' ' + hh + ' h' : '');
+            }
+            el.textContent = text;
+            el.classList.toggle('soon', mins < 120);
+        }
+        tick();
+        setInterval(tick, 30000);
+    })();
+
     // Show the date in the viewer's own locale/timezone (server text is the fallback)
     (function () {
         var el = document.getElementById('currentDate');

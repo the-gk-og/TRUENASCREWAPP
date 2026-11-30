@@ -117,6 +117,7 @@ const CD_ITEM = {{ item_json|tojson }};
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const id = {{ c.id }};
+    const UNDO_KEY = 'swConsUndo:' + id;
     const amount = document.getElementById('cdAmount');
     const n = () => Math.max(1, parseInt(amount.value, 10) || 1);
     document.getElementById('cdMinus').addEventListener('click', () => { amount.value = Math.max(1, n() - 1); });
@@ -130,11 +131,24 @@ document.addEventListener('DOMContentLoaded', function () {
                     amount: n(), event_id: document.getElementById('cdEvent').value || null,
                     note: document.getElementById('cdNote').value,
                 });
-                SW.toast(`${b.dataset.act === 'use' ? 'Used' : 'Restocked'} ${n()} · ${r.item.quantity} ${r.item.unit} left`);
+                const msg = `${b.dataset.act === 'use' ? 'Used' : 'Restocked'} ${n()} · ${r.item.quantity} ${r.item.unit} left`;
+                // the page reloads to show the new history, so the toast (with its Undo) is shown after the reload
+                try { sessionStorage.setItem(UNDO_KEY, JSON.stringify({ id: r.movement.id, msg, at: Date.now() })); }
+                catch (e) { SW.toast(msg); }
                 SW.reloadSoon();
             } catch (e) { SW.toast(e.message, 'error'); b.disabled = false; }
         });
     });
+
+    // Toast for the use / restock made just before the reload, with an Undo button
+    let last = null;
+    try { last = JSON.parse(sessionStorage.getItem(UNDO_KEY) || 'null'); sessionStorage.removeItem(UNDO_KEY); } catch (e) { last = null; }
+    if (last && last.id && Date.now() - last.at < 60000) {
+        SW.toast(last.msg, 'ok', { action: { label: 'Undo', onClick: async () => {
+            try { await SW.api('POST', `/consumables/movement/${last.id}/undo`); SW.toast('Undone'); SW.reloadSoon(); }
+            catch (e) { SW.toast(e.message, 'error'); }
+        } } });
+    }
 
     document.querySelectorAll('[data-undo]').forEach(function (b) {
         b.addEventListener('click', async function () {

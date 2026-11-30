@@ -183,6 +183,9 @@
 .sw-toast { padding:.7rem 1rem; border-radius:8px; color:#fff; box-shadow:var(--shadow-md); font-size:.92rem; transition:opacity .25s, transform .25s; }
 .sw-toast.ok { background:#1f2937; } .sw-toast.error { background:#b42323; }
 .sw-toast.out { opacity:0; transform:translateY(6px); }
+.sw-toast:has(.sw-toast-action) { display:flex; align-items:center; gap:.9rem; }
+.sw-toast-action { margin-left:auto; background:none; border:1px solid rgba(255,255,255,.5); color:#fff; border-radius:6px; padding:.25rem .7rem; font:inherit; font-weight:600; cursor:pointer; }
+.sw-toast-action:hover, .sw-toast-action:focus-visible { background:rgba(255,255,255,.15); }
 
 /* ---------- dialogs & forms ---------- */
 .sw-overlay { position:fixed; inset:0; z-index:3000; background:var(--overlay-bg); display:flex; align-items:flex-start;
@@ -287,6 +290,19 @@
 /* bulk shift picker */
 .sw-bulk-tools { display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; margin-bottom:.5rem; }
 .sw-bulk-tools input[type=search] { flex:1 1 160px; min-width:0; }
+.sw-paste { display:flex; flex-direction:column; gap:.4rem; margin-bottom:.75rem; padding:.75rem; border:1px dashed var(--border); border-radius:8px; }
+.sw-paste textarea { width:100%; }
+.sw-paste-go { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .75rem; }
+.sw-paste-go .sw-hint { margin:0; }
+.sw-paste-results { display:flex; flex-direction:column; gap:.6rem; }
+.sw-paste-results:empty { display:none; }
+.sw-paste-group { border-left:3px solid var(--border); padding:.15rem 0 .15rem .65rem; font-size:.9rem; }
+.sw-paste-group.ok { border-left-color:var(--success, #2e7d32); }
+.sw-paste-group.warn { border-left-color:var(--warning, #b7791f); }
+.sw-paste-group.bad { border-left-color:var(--danger, #b42323); }
+.sw-paste-group ul { margin:.3rem 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:.3rem; }
+.sw-paste-group li { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; min-width:0; overflow-wrap:anywhere; }
+.sw-paste-group select { flex:1 1 180px; min-width:0; max-width:100%; }
 .sw-bulk-list { max-height:min(40vh,320px); overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:.25rem; }
 .sw-bulk-row { display:flex; align-items:center; gap:.6rem; padding:.5rem .6rem; border-radius:6px; cursor:pointer; font-weight:500; margin:0; }
 .sw-bulk-row[hidden] { display:none; }

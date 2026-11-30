@@ -810,6 +810,35 @@ def bulk_add_team_shifts(event_id):
     return jsonify({'success': True, **bulk_add_people(event, ids, data)})
 
 
+@events_bp.route('/events/<int:event_id>/team/match-names', methods=['POST'])
+@login_required
+@crew_required
+@manager_required
+def match_team_names(event_id):
+    """Match a pasted list of names to people, before adding them (nothing is saved here).
+
+    The page shows who matched, who needs picking and who wasn't found; the people chosen
+    then go through bulk-add, so its skill and clash checks apply."""
+    from services.name_matching import match_names
+    event = Event.query.get_or_404(event_id)
+    text = str(body().get('text') or '')
+    if not text.strip():
+        raise ApiError('Paste some names first')
+    if len(text) > 20000:
+        raise ApiError('That list is too long')
+    users = (User.query.filter(User.user_role.in_(['crew', 'staff']))
+             .filter(or_(User.is_cast.is_(False), User.is_cast.is_(None))).all())
+    on_event = {u.id for u in users if u.username in {c.crew_member for c in event.crew_assignments}}
+    on_event |= {a.user_id for s in event.shifts for a in s.assignments}
+
+    def person(u):
+        return {'id': u.id, 'name': u.shown_name, 'username': u.username, 'on_event': u.id in on_event}
+
+    entries = [{'input': r['input'], 'status': r['status'], 'users': [person(u) for u in r['users']]}
+               for r in match_names(text, users)]
+    return jsonify({'success': True, 'entries': entries})
+
+
 def bulk_add_people(event: Event, ids: list, data: dict) -> dict:
     """Give each person in ``ids`` their own shift on ``event`` (times, role, status, notes,
     required skills, force and skill_override_reason come from ``data``, as in bulk-add).

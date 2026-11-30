@@ -28,6 +28,29 @@ crew_bp = Blueprint('crew', __name__)
 # Dashboard
 # ---------------------------------------------------------------------------
 
+def next_shift_for(user_id, now):
+    """The person's next shift that hasn't finished (one on now counts), skipping declined ones."""
+    return (ShiftAssignment.query.join(Shift, ShiftAssignment.shift_id == Shift.id)
+            .filter(ShiftAssignment.user_id == user_id, ShiftAssignment.status != 'rejected',
+                    Shift.shift_end_date >= now)
+            .order_by(Shift.shift_date, Shift.id).first())
+
+
+def countdown_text(start, now):
+    """"in 2 days 3 h", "in 45 min", "On now": the dashboard updates it live, this is the first paint."""
+    mins = -(-int((start - now).total_seconds()) // 60)      # round up, like the page does
+    if mins <= 0:
+        return 'On now'
+    if mins < 60:
+        return f'in {mins} min'
+    if mins < 1440:
+        h, m = divmod(mins, 60)
+        return f'in {h} h' + (f' {m} min' if m else '')
+    d, rest = divmod(mins, 1440)
+    h = rest // 60
+    return f'in {d} day{"" if d == 1 else "s"}' + (f' {h} h' if h else '')
+
+
 @crew_bp.route('/dashboard')
 @login_required
 @crew_required
@@ -68,6 +91,9 @@ def dashboard():
     today_event = (mine_today or todays or [None])[0]
     maint_alerts = maintenance_alerts()
     gear_out_late = stale_checkouts()
+    next_shift = next_shift_for(current_user.id, now)
+    next_shift_location = ((next_shift.shift.location or next_shift.shift.event.location or '').strip()
+                           if next_shift else '')
 
     return render_template(
         '/crew/dashboard.html',
@@ -83,7 +109,9 @@ def dashboard():
         pending_tasks=pending_tasks,
         my_events_this_week=my_events_this_week,
         events_this_week=events_this_week,
-        next_event=my_upcoming_events[0] if my_upcoming_events else None,
+        next_shift=next_shift,
+        next_shift_location=next_shift_location,
+        next_shift_countdown=countdown_text(next_shift.shift.shift_date, now) if next_shift else '',
         now=now,
     )
 
