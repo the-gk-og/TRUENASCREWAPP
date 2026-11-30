@@ -45,6 +45,37 @@
     .hw-tip > strong:first-child, .hw-admin > strong:first-child { display: block; margin-bottom: .2rem; }
     .hw-go { display: inline-flex; margin: .25rem 0 .9rem; }
 
+    /* Numbered steps: big, easy to follow on a phone */
+    .hw-body ol.hw-steps { list-style: none; counter-reset: step; padding-left: 0; }
+    .hw-body ol.hw-steps > li { counter-increment: step; position: relative; padding: .1rem 0 .55rem 2.6rem; min-height: 2rem; }
+    .hw-body ol.hw-steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 1.9rem; height: 1.9rem;
+        border-radius: 50%; background: var(--primary); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .hw-see { margin: -.2rem 0 .9rem; padding: .55rem .8rem; border: 1px dashed var(--border); border-radius: 6px; font-size: .9rem; color: var(--text-secondary); }
+    .hw-see > :last-child { margin-bottom: 0; }
+
+    /* Common questions: tap to open */
+    .hw-faq { margin: 0 0 .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+    .hw-faq > summary { cursor: pointer; list-style: none; padding: .65rem .9rem; font-weight: 600; display: flex; gap: .5rem; align-items: flex-start; min-height: 44px; }
+    .hw-faq > summary::-webkit-details-marker { display: none; }
+    .hw-faq > summary::before { content: '\25B8'; color: var(--text-muted); transition: transform .15s; }
+    .hw-faq[open] > summary::before { transform: rotate(90deg); }
+    .hw-faq > div { padding: 0 .9rem .7rem 1.9rem; }
+    .hw-faq > div > :last-child { margin-bottom: 0; }
+
+    /* Word list */
+    .hw-body dl.hw-words { margin: 0 0 1rem; }
+    .hw-body dl.hw-words dt { font-weight: 700; margin-top: .75rem; }
+    .hw-body dl.hw-words dd { margin: .15rem 0 0; color: var(--text-primary); }
+
+    .hw-toc { margin: 0 0 1rem; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); font-size: .9rem; }
+    .hw-toc ol { margin: .35rem 0 0; padding-left: 1.3rem; columns: 2 220px; }
+    .hw-toc li { margin: .15rem 0; break-inside: avoid; }
+    .hw-toc a { color: var(--primary); text-decoration: none; }
+    .hw-stuck { display: flex; gap: .75rem; margin-top: 1rem; padding: .85rem 1rem; border-radius: 8px; background: var(--bg-nav-active);
+                color: var(--text-primary); font-size: .9rem; line-height: 1.5; }
+    .hw-stuck i { color: var(--primary); font-size: 1.2rem; margin-top: .15rem; }
+    .hw-stuck a { color: var(--primary); }
+
     .hw-pager { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1rem; flex-wrap: wrap; }
     .hw-pager a { flex: 1 1 220px; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card);
                   color: var(--text-primary); text-decoration: none; }
