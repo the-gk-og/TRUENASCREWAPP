@@ -81,6 +81,18 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat(timespec='seconds') if dt else None
 
 
+# A start this far from the plan was a run-through on another day (a rehearsal, a test), not the
+# show running late: no "164 h early", just a hint to clear the times before the show.
+OTHER_DAY_MINUTES = 12 * 60
+
+
+def _late(planned, started):
+    if not started:
+        return None
+    m = _mins(planned, started)
+    return None if abs(m) > OTHER_DAY_MINUTES else m
+
+
 def plan(event) -> dict:
     """The running order with planned and actual times, ready for the page (JSON) or the PDF."""
     start = run_start_for(event)
@@ -97,7 +109,7 @@ def plan(event) -> dict:
             'minutes': duration_minutes(item.duration), 'length': length,
             'planned': at, 'planned_end': at + timedelta(minutes=length) if length is not None else None,
             'started_at': item.started_at, 'ended_at': item.ended_at,
-            'late': _mins(at, item.started_at) if item.started_at else None,
+            'late': _late(at, item.started_at),
             'actual_length': actual_len,
             'live': bool(item.started_at and not item.ended_at),
             'quiet': is_quiet(item.kind),
@@ -134,7 +146,7 @@ def plan(event) -> dict:
         drift = current['late']
     elif started:
         last = max(started, key=lambda x: (x['ended_at'] or x['started_at']))
-        if last['ended_at'] and last['planned_end']:
+        if last['ended_at'] and last['planned_end'] and last['late'] is not None:
             drift = _mins(last['planned_end'], last['ended_at'])
         else:
             drift = last['late']
@@ -147,6 +159,7 @@ def plan(event) -> dict:
         'drift': drift,
         'expected_end': clock + timedelta(minutes=drift) if drift is not None and timed else None,
         'started': bool(started), 'live': bool(live),
+        'other_day': any(x['late'] is None for x in started),
         'finished': bool(started) and not live and nxt is None,
     }
 

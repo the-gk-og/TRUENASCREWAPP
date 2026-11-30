@@ -21,7 +21,7 @@
         <p>Stock counted by quantity: tape, batteries, gels, lamps, cable ties. Take some or put some back here, or scan the shelf label.</p>
     </div>
     <div class="sw-head-actions">
-        <a class="btn btn-secondary" href="{{ url_for('consumables.shopping_list') }}"><i class="fas fa-cart-shopping"></i> Shopping list{% if low_count %} <span class="pill bad">{{ low_count }}</span>{% endif %}</a>
+        <a class="btn btn-secondary" href="{{ url_for('consumables.shopping_list') }}"><i class="fas fa-cart-shopping"></i> Shopping list <span class="pill bad" id="cLowPill" {{ 'hidden' if not low_count }}>{{ low_count }}</span></a>
         {% if current_user.is_admin %}
         {% if items %}<a class="btn btn-secondary" id="cLabels" href="{{ url_for('consumables.labels') }}" target="_blank" rel="noopener"><i class="fas fa-qrcode"></i> Shelf labels</a>{% endif %}
         <button type="button" class="btn btn-primary" id="cAdd"><i class="fas fa-plus"></i> Add item</button>
@@ -29,16 +29,14 @@
     </div>
 </header>
 
-{% if low_count %}
-<p class="sw-notice bad">{{ low_count }} item{{ '' if low_count == 1 else 's' }} running low. <a href="{{ url_for('consumables.shopping_list') }}">See the shopping list</a>.</p>
-{% endif %}
+<p class="sw-notice bad" id="cLowNotice" {{ 'hidden' if not low_count }}><span id="cLowText">{{ low_count }} item{{ '' if low_count == 1 else 's' }} running low.</span> <a href="{{ url_for('consumables.shopping_list') }}">See the shopping list</a>.</p>
 
 {% if items %}
 <div class="cons-tools">
     <input type="search" id="cFilter" class="sw-input" placeholder="Find an item…" autocomplete="off" aria-label="Find an item">
     <div class="sw-filters" role="group" aria-label="Show">
         <button type="button" class="sw-filter" data-cat="" aria-pressed="true">All</button>
-        <button type="button" class="sw-filter" data-cat="__low" aria-pressed="false">Low<span class="n">{{ low_count }}</span></button>
+        <button type="button" class="sw-filter" data-cat="__low" aria-pressed="false">Low<span class="n" id="cLowN">{{ low_count }}</span></button>
         {% for cat in categories %}<button type="button" class="sw-filter" data-cat="{{ cat }}" aria-pressed="false">{{ cat }}</button>{% endfor %}
     </div>
 </div>
@@ -52,7 +50,7 @@
             data-text="{{ (c.name ~ ' ' ~ (c.category or '') ~ ' ' ~ (c.location or '') ~ ' ' ~ (c.supplier or ''))|lower }}"
             class="{{ 'cons-low' if c.is_low }}">
             <td><a class="cons-name" href="{{ url_for('consumables.consumable_detail', cid=c.id) }}">{{ c.name }}</a>
-                {% if c.is_low %}<span class="pill bad">Low</span>{% endif %}
+                <span class="pill bad" data-lowpill {{ 'hidden' if not c.is_low }}>Low</span>
                 <span class="sub">{% if c.low_threshold %}Alert at {{ c.low_threshold }}{% else %}No low-stock alert{% endif %}</span></td>
             <td class="cons-hide-sm">{{ c.category or '—' }}</td>
             <td class="cons-hide-sm">{{ c.location or '—' }}</td>
@@ -107,6 +105,16 @@ document.addEventListener('DOMContentLoaded', function () {
         if (r) { SW.toast('Added ' + r.item.name); SW.reloadSoon(); }
     });
 
+    // Keep every "low" count on the page in step with the rows
+    function recountLow() {
+        const n = document.querySelectorAll('#cTable tbody tr[data-low="1"]').length;
+        const set = (id, fn) => { const e = document.getElementById(id); if (e) fn(e); };
+        set('cLowN', e => { e.textContent = n; });
+        set('cLowPill', e => { e.textContent = n; e.hidden = !n; });
+        set('cLowNotice', e => { e.hidden = !n; });
+        set('cLowText', e => { e.textContent = `${n} item${n === 1 ? '' : 's'} running low.`; });
+    }
+
     // Quick −1 / +1 from the list
     document.querySelectorAll('#cTable [data-step]').forEach(function (b) {
         b.addEventListener('click', async function () {
@@ -116,6 +124,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 const r = await SW.api('POST', `/consumables/${id}/${b.dataset.step}`, { amount: 1 });
                 tr.querySelector('[data-qty]').textContent = r.item.quantity;
                 tr.classList.toggle('cons-low', r.item.is_low);
+                tr.dataset.low = r.item.is_low ? '1' : '0';
+                tr.querySelector('[data-lowpill]').hidden = !r.item.is_low;
+                recountLow();
                 SW.toast(`${b.dataset.step === 'use' ? 'Took' : 'Put back'} 1 ${r.item.name} · ${r.item.quantity} left`);
             } catch (e) { SW.toast(e.message, 'error'); }
             b.disabled = false;

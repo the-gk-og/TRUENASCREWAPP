@@ -36,3 +36,14 @@ def test_event_page_scripts_are_fingerprinted(app):
     html = c.get(f'/events/{mk(c)}').get_data(as_text=True)
     srcs = re.findall(r'src="(/static/js/[^"]+)"', html)
     assert srcs and all('?v=' in s for s in srcs)
+
+
+def test_fingerprinted_static_is_cached_for_a_year(app):
+    c = app.test_client()
+    with app.test_request_context():
+        url = url_for('static', filename='js/sw-ui.js')
+    r = c.get(url)
+    assert r.status_code == 200 and 'immutable' in r.headers['Cache-Control']
+    # An old or made-up fingerprint isn't promised to stay the same
+    assert 'immutable' not in (c.get('/static/js/sw-ui.js?v=0000000000').headers.get('Cache-Control') or '')
+    assert 'immutable' not in (c.get('/static/js/sw-ui.js').headers.get('Cache-Control') or '')

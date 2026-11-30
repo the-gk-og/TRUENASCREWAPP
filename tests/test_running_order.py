@@ -166,6 +166,25 @@ def test_live_clock_actual_vs_planned(app, admin, monkeypatch):
     assert not p['started'] and all(x['started_at'] is None for x in p['acts'])
 
 
+def test_run_through_on_another_day_is_not_drift(app, admin, monkeypatch):
+    """A rehearsal days before the show shouldn't say "running 164 h early"."""
+    from services import running_order
+    eid = mk(admin)                                                 # show at 18:00 on 10 Nov
+    a, s1, *_ = bill(admin, eid)
+    monkeypatch.setattr(running_order, 'now', lambda: datetime(2026, 11, 3, 16, 0))   # a week before
+    p = admin.post(f'/events/{eid}/running-order/go', json={}).get_json()
+    assert p['current_id'] == a and p['drift'] is None and p['expected_end'] is None
+    assert p['other_day'] and p['acts'][0]['late'] is None
+    admin.post(f'/events/{eid}/running-order/stop', json={})
+    assert order(admin, eid)['drift'] is None
+
+    # Cleared and run on the night: drift is back
+    admin.post(f'/events/{eid}/running-order/reset', json={})
+    monkeypatch.setattr(running_order, 'now', lambda: datetime(2026, 11, 10, 18, 7))
+    p = admin.post(f'/events/{eid}/running-order/go', json={}).get_json()
+    assert round(p['drift']) == 7 and not p['other_day']
+
+
 def test_duplicate_copies_acts_and_songs_not_actual_times(app, admin, monkeypatch):
     eid = mk(admin)
     a, *_ = bill(admin, eid)

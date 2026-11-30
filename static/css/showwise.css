@@ -610,7 +610,11 @@ tr:hover td { background: var(--bg-table-hover); }
 .co-list .meta { font-size: .82rem; color: var(--text-secondary); }
 .co-list .meta.bad { color: var(--danger); font-weight: 600; }
 .co-none { padding: 1rem 0; color: var(--text-secondary); font-size: .92rem; }
-@media (max-width: 900px) { .co-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Two columns only when the page itself (not the window: the sidebar takes ~250px) has room
+   for the scanner plus a readable list; otherwise stack them. */
+.gear.co { container-type: inline-size; }
+@container (max-width: 820px) { .co-grid { grid-template-columns: minmax(0, 1fr); } }
+@supports not (container-type: inline-size) { @media (max-width: 1150px) { .co-grid { grid-template-columns: minmax(0, 1fr); } } }
 
 /* ---------- pick list ---------- */
 .pl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 1.1rem; align-items: start; }

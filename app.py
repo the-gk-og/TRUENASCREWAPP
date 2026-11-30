@@ -114,6 +114,16 @@ def create_app(config_name: str | None = None):
             if v:
                 values['v'] = v
 
+    @app.after_request
+    def _cache_fingerprinted_static(resp):
+        # A fingerprinted URL never changes content (a new version gets a new ?v=), so browsers
+        # can keep it for a year instead of re-checking it on every page load.
+        if request.path.startswith('/static/') and resp.status_code == 200:
+            v = request.args.get('v')
+            if v and v == static_version(request.path[len('/static/'):]):
+                resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return resp
+
     # Context processor
     @app.context_processor
     def inject_globals():

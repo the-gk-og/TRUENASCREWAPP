@@ -163,6 +163,10 @@
         d.className = `ro-live-drift ${lateClass(P.drift)}`;
         d.textContent = (P.finished ? `Finished ${late(P.drift)}` : `Running ${late(P.drift)}`)
           + (P.expected_end && !P.finished ? ` · finish about ${clock(P.expected_end)} (planned ${clock(P.end)})` : '');
+      } else if (P.other_day) {
+        d.className = 'ro-live-drift';
+        d.textContent = 'These times were recorded on another day (a run-through?)'
+          + (CFG.canManage ? ', so they\u2019re not compared with the plan. Press Clear times before the show.' : '.');
       } else d.textContent = '';
     }
     tickClock();
