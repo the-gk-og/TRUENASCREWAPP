@@ -211,7 +211,8 @@
   <div class="card">
     <div class="sw-card-head"><h3><i class="fas fa-clock"></i> Schedule (<span id="schedCount">{{ schedules|length }}</span>)</h3>
       <div class="sw-actions-bar">
-        {% if can_manage %}<button class="btn btn-sm btn-ghost" data-act="paste-sched"><i class="fas fa-paste"></i>Paste a list</button>{% endif %}
+        {% if can_manage %}<button class="btn btn-sm btn-primary" data-act="import-file" data-kind="schedule" title="Add rows from Excel, CSV or a Word table. You can also drop the file here."><i class="fas fa-file-import"></i>Import spreadsheet</button>
+        <button class="btn btn-sm btn-ghost" data-act="paste-sched"><i class="fas fa-paste"></i>Paste a list</button>{% endif %}
         <button class="btn btn-sm btn-ghost" data-act="pdf-part" data-part="schedule" title="Download just this part as a PDF"><i class="fas fa-file-pdf"></i>PDF</button>
       </div></div>
     <div class="sw-timeline" id="schedList" {% if not schedules %}hidden{% endif %}>
@@ -226,7 +227,7 @@
       </div>
       {% endfor %}
     </div>
-    <div class="sw-empty" id="schedEmpty" {% if schedules %}hidden{% endif %}>No schedule items.{% if can_manage %} Type the first one below.{% endif %}</div>
+    <div class="sw-empty" id="schedEmpty" {% if schedules %}hidden{% endif %}>No schedule items.{% if can_manage %} Type the first one below, or drop a spreadsheet or Word table here.{% endif %}</div>
     {% if can_manage %}
     <form class="ev-quick" id="schedQuick" autocomplete="off">
       <input type="time" name="time" class="sw-input ev-q-time" required aria-label="Time">
@@ -244,7 +245,8 @@
   <div class="card">
     <div class="sw-card-head"><h3><i class="fas fa-list-ol"></i> Running order (<span id="runCount">{{ run_order.count }}</span>)</h3>
       <div class="sw-actions-bar">
-        {% if can_manage %}<button class="btn btn-sm btn-ghost" data-act="paste-run"><i class="fas fa-paste"></i>Paste a list</button>{% endif %}
+        {% if can_manage %}<button class="btn btn-sm btn-primary" data-act="import-file" data-kind="run" title="Add rows from Excel, CSV or a Word table. You can also drop the file here."><i class="fas fa-file-import"></i>Import spreadsheet</button>
+        <button class="btn btn-sm btn-ghost" data-act="paste-run"><i class="fas fa-paste"></i>Paste a list</button>{% endif %}
         <button class="btn btn-sm btn-ghost" data-act="pdf-part" data-part="run" title="Download just this part as a PDF"><i class="fas fa-file-pdf"></i>PDF</button>
       </div></div>
     <div class="ev-clock" id="runClock">
@@ -265,7 +267,7 @@
     </div>
     {% endif %}
     <div id="runList" class="ro-list"></div>
-    <div class="sw-empty" id="runEmpty" {% if run_order.acts %}hidden{% endif %}>No running order yet.{% if can_manage %} Type the first act below.{% endif %}</div>
+    <div class="sw-empty" id="runEmpty" {% if run_order.acts %}hidden{% endif %}>No running order yet.{% if can_manage %} Type the first act below, or drop a spreadsheet or Word table here.{% endif %}</div>
     {% if can_manage %}
     <form class="ev-quick" id="runQuick" autocomplete="off">
       <input type="text" name="title" class="sw-input" maxlength="200" required placeholder="Next act, e.g. a band, Changeover, Interval" aria-label="Next act or segment">
@@ -351,6 +353,7 @@ const actions = {
   },
   respond(b) { SW.respondShift(b.dataset.id, b.dataset.status); },
   io() { EventIO.openMenu(); },
+  'import-file'(b) { EventIO.pickFile(b.dataset.kind); },
 
   // PDF: the whole event, or only the parts you tick
   async pdf() {

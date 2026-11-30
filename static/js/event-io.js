@@ -3,7 +3,8 @@
  * PDF / photo gallery shown under the schedule and the running order.
  *
  *   EventIO.init({ eventId, canManage, attachments, counts })
- *   EventIO.openMenu()
+ *   EventIO.openMenu(kind?)          // kind: 'schedule' | 'run' opens that tab
+ *   EventIO.importFile(kind, file)   // add a dropped / picked file's rows straight away
  *
  * Needs sw-ui.js (SW.dialog, SW.api, SW.confirm, SW.toast, SW.esc).
  * Anything that came from a user (file names) goes in with textContent / SW.esc.
@@ -38,7 +39,60 @@
     CFG = cfg;
     CFG.attachments = CFG.attachments || { schedule: [], run: [] };
     Object.keys(KINDS).forEach(renderGallery);
+    if (CFG.canManage) Object.keys(KINDS).forEach(dropZone);
   };
+
+  // ============================================== quick import: a button, or drop a file on the card
+  const IMPORTABLE = /\.(xlsx|xlsm|csv|docx)$/i;
+  const ACCEPT = '.xlsx,.xlsm,.csv,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  EventIO.importFile = async function (kind, f) {
+    const K = KINDS[kind];
+    if (!f) return;
+    if (!IMPORTABLE.test(f.name)) {
+      SW.toast(`${f.name} isn't a spreadsheet: use Excel (.xlsx), CSV or a Word table (.docx)`, 'error');
+      return;
+    }
+    if (f.size > MAX_FILE) { SW.toast(`${f.name} is too big (max 15 MB)`, 'error'); return; }
+    const fd = new FormData(); fd.append('file', f); fd.append('mode', 'append');
+    const busy = SW.toast(`Importing ${f.name}…`);
+    try {
+      const r = await postForm(`/events/${CFG.eventId}/io/import/${kind}`, fd);
+      SW.toast(`Added ${r.imported} ${r.imported === 1 ? 'item' : 'items'} to the ${K.label.toLowerCase()} from ${f.name}`);
+      SW.reloadSoon();
+    } catch (e) {
+      const d = SW.dialog({ title: `Couldn't import ${f.name}`, wide: true });
+      const box = el('div');
+      showProblems(box, e);
+      const hint = el('p', 'sw-hint');
+      hint.textContent = 'Need a starting point? Import / export (the ⋯ button at the top) has a blank template.';
+      d.body.append(box, hint);
+    } finally { if (busy && busy.remove) busy.remove(); }
+  };
+
+  EventIO.pickFile = function (kind) {
+    const input = el('input'); input.type = 'file'; input.accept = ACCEPT; input.hidden = true;
+    input.addEventListener('change', () => { EventIO.importFile(kind, input.files[0]); input.remove(); });
+    document.body.appendChild(input);
+    input.click();
+  };
+
+  // Drag a spreadsheet or Word file onto the Schedule / Running order card to add its rows.
+  function dropZone(kind) {
+    const card = document.querySelector(`.ev-pane[data-pane="${kind}"] .card`);
+    if (!card) return;
+    let depth = 0;
+    const hasFile = (e) => [...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files');
+    card.addEventListener('dragenter', (e) => { if (!hasFile(e)) return; e.preventDefault(); depth++; card.classList.add('sw-drop-on'); });
+    card.addEventListener('dragover', (e) => { if (!hasFile(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    card.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; card.classList.remove('sw-drop-on'); } });
+    card.addEventListener('drop', (e) => {
+      if (!hasFile(e)) return;
+      e.preventDefault(); depth = 0; card.classList.remove('sw-drop-on');
+      const f = e.dataTransfer.files[0];
+      if (f) EventIO.importFile(kind, f);
+    });
+  }
 
   // ======================================================== gallery on the page
   function tile(a, i, kind) {
@@ -403,7 +457,7 @@
     return panel;
   }
 
-  EventIO.openMenu = function () {
+  EventIO.openMenu = function (start) {
     const d = SW.dialog({ title: 'Import / export', wide: true, onClose: () => { refreshMenuFiles = () => {}; } });
     const kinds = Object.keys(KINDS);
     const panels = {};
@@ -426,6 +480,6 @@
     }
     refreshMenuFiles = () => kinds.forEach((k) => panels[k].paint && panels[k].paint());
     d.body.append(tabs, body);
-    select('schedule');
+    select(KINDS[start] ? start : 'schedule');
   };
 })();

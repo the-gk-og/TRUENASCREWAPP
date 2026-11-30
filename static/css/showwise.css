@@ -896,3 +896,9 @@ tr:hover td { background: var(--bg-table-hover); }
 .sw-offline { display: flex; align-items: flex-start; gap: .6rem; margin-bottom: 1rem; padding: .6rem .9rem; border-radius: var(--radius-lg); background: var(--warn-bg); color: var(--warn-fg); font-size: .92rem; }
 .sw-offline[hidden] { display: none; }
 .sw-offline i { margin-top: .2rem; }
+
+/* Drop a spreadsheet on the schedule / running order card */
+.ev-pane .card.sw-drop-on { outline: 2px dashed var(--primary); outline-offset: -6px; }
+.ev-pane .card.sw-drop-on::after { content: 'Drop the spreadsheet or Word file to add its rows'; position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; padding-top: 7rem; font-size: 1.1rem; color: var(--primary);
+  font-weight: 600; background: color-mix(in srgb, var(--bg-card) 80%, transparent); border-radius: inherit; pointer-events: none; }
+.ev-pane .card { position: relative; }
