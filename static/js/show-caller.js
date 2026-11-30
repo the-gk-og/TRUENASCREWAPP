@@ -12,11 +12,21 @@
   'use strict';
   const SC = (window.ShowCaller = {});
   const POLL_MS = 2000;
-  let CFG, P, offset = 0, busy = false, lastGo = 0, armTimer = null, wake = null, pollFails = 0;
+  let CFG, P, offset = null, syncedAt = 0, busy = false, lastGo = 0, armTimer = null, wake = null, pollFails = 0;
 
   const $ = (id) => document.getElementById(id);
   const parse = (iso) => (iso ? new Date(iso) : null);          // naive ISO = the venue's wall clock
-  const serverNow = () => Date.now() - offset;
+  const serverNow = () => Date.now() - (offset || 0);
+
+  // Keep the page's clock in step with the server's. Each answer's time is off by up to half the
+  // round trip, so only move the clock when it's clearly wrong (not on every poll, which made the
+  // countdown jump back and forth a second).
+  function sync(nowIso, sentAt) {
+    const got = Date.now(), server = parse(nowIso).getTime();
+    const rtt = sentAt ? got - sentAt : 1000;
+    const est = (sentAt ? (sentAt + got) / 2 : got) - server;
+    if (offset == null || Math.abs(est - offset) > 1000 + rtt / 2) offset = est;
+  }
 
   /* ---------------------------------------------------------------- formatting */
   function clock(iso) {
@@ -53,9 +63,9 @@
     return i >= 0 && i + 1 < P.acts.length ? P.acts[i + 1] : null;
   }
 
-  function load(data) {
+  function load(data, sentAt) {
     P = data;
-    offset = Date.now() - parse(P.now).getTime();
+    sync(P.now, sentAt);
     render();
   }
 
@@ -64,6 +74,7 @@
     const opts = { method, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
     if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     let res;
+    call.sentAt = Date.now();
     try { res = await fetch(url, opts); } catch (e) { throw new Error('No connection - try again'); }
     if (!(res.headers.get('content-type') || '').includes('json')) {
       throw new Error(res.ok || res.redirected ? 'Your session has expired - log in again' : `Request failed (${res.status})`);
@@ -77,11 +88,11 @@
   async function poll() {
     if (busy || document.hidden) return;
     try {
-      const data = await call('GET', base());
+      const data = await call('GET', base()), sentAt = call.sentAt;
       if (busy) return;                     // a tap landed while we were waiting: its answer wins
       pollFails = 0;
       $('scStale').hidden = true;
-      load(data);
+      load(data, sentAt);
     } catch (e) {
       if (++pollFails >= 2) $('scStale').hidden = false;
     }
@@ -91,7 +102,7 @@
     if (busy) return;
     busy = true;
     setButtons();
-    try { load(await call('POST', base() + path, body)); $('scStale').hidden = true; pollFails = 0; }
+    try { const data = await call('POST', base() + path, body); load(data, call.sentAt); $('scStale').hidden = true; pollFails = 0; }
     catch (e) { say(e.message); }
     finally { busy = false; setButtons(); }
   }
@@ -425,7 +436,12 @@
     });
     document.addEventListener('click', keepAwake);          // some browsers want a tap first
 
-    setInterval(tick, 1000);
+    // Redraw just after each second ticks over on the server's clock, so the countdown steps
+    // one second at a time instead of now and then skipping or repeating one.
+    (function everySecond() {
+      tick();
+      setTimeout(everySecond, 1000 - (serverNow() % 1000) + 20);
+    })();
     setInterval(poll, POLL_MS);
   };
 })();

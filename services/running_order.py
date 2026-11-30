@@ -42,7 +42,12 @@ def is_quiet(kind: str | None) -> bool:
 
 
 def now() -> datetime:
-    return datetime.now().replace(microsecond=0)
+    """The venue's wall clock. Recorded times keep whole seconds (see _second)."""
+    return datetime.now()
+
+
+def _second(t: datetime) -> datetime:
+    return t.replace(microsecond=0)
 
 
 def items_for(event_id: int) -> list[CrewRunItem]:
@@ -193,7 +198,9 @@ def to_json(p: dict) -> dict:
             return {k: conv(x) for k, x in v.items()}
         return v
     out = conv(p)
-    out['now'] = _iso(now())
+    # To the millisecond, so pages can keep their clock in step with the server's without a
+    # whole second of rounding making the countdown jump back and forth.
+    out['now'] = now().isoformat(timespec='milliseconds')
     return out
 
 
@@ -201,7 +208,7 @@ def to_json(p: dict) -> dict:
 
 def go(item: CrewRunItem, at: datetime | None = None) -> None:
     """Start this row now: whatever else is running ends, and a song's act starts with it."""
-    at = at or now()
+    at = _second(at or now())
     keep = {item.id}
     if item.parent:
         keep.add(item.parent.id)
@@ -215,7 +222,7 @@ def go(item: CrewRunItem, at: datetime | None = None) -> None:
 
 
 def stop(event_id: int, at: datetime | None = None) -> None:
-    at = at or now()
+    at = _second(at or now())
     for other in CrewRunItem.query.filter_by(event_id=event_id).filter(
             CrewRunItem.started_at.isnot(None), CrewRunItem.ended_at.is_(None)).all():
         other.ended_at = at
