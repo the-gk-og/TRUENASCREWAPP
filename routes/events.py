@@ -793,7 +793,14 @@ def bulk_add_team_shifts(event_id):
         raise ApiError('Invalid people selected')
     if len(ids) > 300:
         raise ApiError('Too many people selected at once')
+    return jsonify({'success': True, **bulk_add_people(event, ids, data)})
 
+
+def bulk_add_people(event: Event, ids: list, data: dict) -> dict:
+    """Give each person in ``ids`` their own shift on ``event`` (times, role, status, notes,
+    required skills, force and skill_override_reason come from ``data``, as in bulk-add).
+    Skill and clash checks skip people and report them back. Commits, then emails/pushes the
+    people added. Also used by availability polls (routes/polls.py). Returns {added, skipped}."""
     start, end = _shift_window(data, event)
     role = clean_text(data.get('role'), 'Role', 100)
     notes = str(data.get('notes') or '').strip()
@@ -856,7 +863,7 @@ def bulk_add_team_shifts(event_id):
         raise ApiError(f'Could not add shifts: {exc}', 500)
 
     send_shift_assignment_emails_async(emails)
-    return jsonify({'success': True, 'added': added, 'skipped': skipped})
+    return {'added': added, 'skipped': skipped}
 
 
 @events_bp.route('/events/shift-assignments/<int:aid>', methods=['PUT'])

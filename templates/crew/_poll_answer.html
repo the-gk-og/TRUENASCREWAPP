@@ -1,0 +1,28 @@
+{# The Yes / Maybe / No buttons for one poll. Needs: poll, mine ({slot_id: response}), poll_ap.
+   Each tap saves straight away (static/js/polls.js). #}
+{% set _ap = poll_ap or ap %}
+<ul class="pl-slots" data-poll-answer="{{ poll.id }}" data-open="{{ 1 if poll.is_open else 0 }}">
+    {% for s in poll.slots %}
+    {% set r = mine.get(s.id) %}
+    <li class="pl-slot" data-slot="{{ s.id }}">
+        <div class="pl-slot-head">
+            <span class="pl-slot-title">{{ _ap.slot_title(s) }}</span>
+            {% if s.label %}<span class="pl-slot-when">{{ _ap.slot_when(s) }}</span>{% endif %}
+        </div>
+        <div class="pl-choices" role="group" aria-label="Can you do {{ _ap.slot_title(s) }}?">
+            {% for a, label, icon in [('yes', 'Yes', 'check'), ('maybe', 'Maybe', 'question'), ('no', 'No', 'xmark')] %}
+            <button type="button" class="pl-choice {{ a }}" data-answer="{{ a }}"
+                    aria-pressed="{{ 'true' if r and r.answer == a else 'false' }}"{% if not poll.is_open %} disabled{% endif %}>
+                <i class="fas fa-{{ icon }}" aria-hidden="true"></i>{{ label }}
+            </button>
+            {% endfor %}
+        </div>
+        {% if poll.is_open %}
+        <button type="button" class="pl-note-toggle" data-note-toggle{% if r and r.note %} hidden{% endif %}><i class="far fa-comment"></i> Add a note</button>
+        {% endif %}
+        <input type="text" class="pl-note" maxlength="300" placeholder="Note (optional), e.g. can only stay until 9"
+               aria-label="Note for {{ _ap.slot_title(s) }}" value="{{ r.note if r and r.note else '' }}"
+               {% if not (r and r.note) %}hidden{% endif %}{% if not poll.is_open %} readonly{% endif %}>
+    </li>
+    {% endfor %}
+</ul>

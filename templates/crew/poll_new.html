@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}New availability poll - ShowWise{% endblock %}
+
+{% block content %}
+{% include "crew/_poll_style.html" %}
+<style>
+    .pn-grid { display: grid; gap: .9rem; }
+    .pn-field label, .pn-label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: .3rem; color: var(--text-primary); }
+    .pn-field input[type=text], .pn-field input[type=date], .pn-field input[type=datetime-local], .pn-field textarea, .pn-field select { width: 100%; }
+    .pn-hint { font-size: .82rem; color: var(--text-secondary); margin-top: .25rem; }
+    .pn-row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .9rem; }
+    .pn-slot { display: grid; grid-template-columns: minmax(8rem, 1.2fr) auto minmax(9rem, 1fr) minmax(9rem, 1fr) auto; gap: .5rem; align-items: end;
+               padding: .6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
+    .pn-slot label { font-size: .78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: .2rem; }
+    .pn-slot input[type=text], .pn-slot input[type=date], .pn-slot input[type=datetime-local] { width: 100%; }
+    .pn-slot .pn-allday { display: flex; align-items: center; gap: .3rem; font-size: .85rem; white-space: nowrap; padding-bottom: .5rem; }
+    .pn-slot .pn-ev { grid-column: 1 / -1; font-size: .78rem; color: var(--text-secondary); margin-top: -.2rem; }
+    .pn-slots { display: grid; gap: .5rem; }
+    .pn-x { background: none; border: 1px solid var(--border); border-radius: var(--radius); min-width: 40px; min-height: 40px; cursor: pointer; color: var(--text-secondary); }
+    .pn-who { display: flex; gap: .4rem; flex-wrap: wrap; }
+    .pn-who label { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .8rem; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; font-weight: 500; }
+    .pn-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .25rem .75rem; max-height: 16rem; overflow: auto;
+                 padding: .5rem; border: 1px solid var(--border); border-radius: var(--radius); margin-top: .5rem; }
+    .pn-checks label { display: flex; align-items: center; gap: .4rem; font-weight: 400; font-size: .9rem; margin: 0; }
+    .pn-add { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .6rem; }
+    @media (max-width: 720px) {
+        .pn-slot { grid-template-columns: 1fr 1fr; }
+        .pn-slot > :first-child { grid-column: 1 / -1; }
+    }
+</style>
+
+<div class="sw-head">
+    <div>
+        <a class="sw-crumb" href="{{ url_for('polls.polls_list') }}"><i class="fas fa-arrow-left"></i> Availability polls</a>
+        <h1>New availability poll</h1>
+        <p>Ask people which dates they can do. They answer Yes, Maybe or No for each one.</p>
+    </div>
+</div>
+
+<form id="pollForm" class="card pn-grid" novalidate>
+    <div class="pn-field">
+        <label for="pnTitle">Question <span class="req">*</span></label>
+        <input type="text" id="pnTitle" maxlength="200" required placeholder="Who can do these dates?" value="Who can do these dates?">
+    </div>
+    <div class="pn-field">
+        <label for="pnMessage">Message (optional)</label>
+        <textarea id="pnMessage" rows="2" maxlength="2000" placeholder="e.g. Bump-in for the spring musical. Call 8am."></textarea>
+    </div>
+    <div class="pn-row2">
+        <div class="pn-field">
+            <label for="pnEvent">For an event (optional)</label>
+            <select id="pnEvent">
+                <option value="">No event</option>
+                {% for e in events %}<option value="{{ e.id }}"{% if preset_event == e.id %} selected{% endif %}>{{ e.title }} ({{ e.start[:10] }})</option>{% endfor %}
+            </select>
+            <div class="pn-hint">The Yes people can then be added to this event in one step.</div>
+        </div>
+        <div class="pn-field">
+            <label for="pnAnswerBy">Answer by (optional)</label>
+            <input type="date" id="pnAnswerBy">
+        </div>
+    </div>
+
+    <div>
+        <span class="pn-label">Dates <span class="req">*</span></span>
+        <div class="pn-slots" id="pnSlots"></div>
+        <div class="pn-add">
+            <button type="button" class="btn btn-secondary" id="pnAddDate"><i class="fas fa-plus"></i> Add a date</button>
+            <select id="pnFromEvent" aria-label="Add an event's times">
+                <option value="">Add an event's times…</option>
+                {% for e in events %}<option value="{{ e.id }}">{{ e.title }} ({{ e.start[:10] }})</option>{% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <div>
+        <span class="pn-label">Who to ask</span>
+        <div class="pn-who" role="radiogroup">
+            <label><input type="radio" name="audience" value="all" checked> Everyone ({{ people|length }})</label>
+            <label><input type="radio" name="audience" value="people"> Chosen people</label>
+            {% if skills %}<label><input type="radio" name="audience" value="skills"> People with a skill</label>{% endif %}
+        </div>
+        <div class="pn-checks" id="pnPeople" hidden>
+            {% for p in people %}<label><input type="checkbox" value="{{ p.id }}"> {{ p.name }}</label>{% endfor %}
+        </div>
+        {% if skills %}
+        <div class="pn-checks" id="pnSkills" hidden>
+            {% for s in skills %}<label><input type="checkbox" value="{{ s.id }}"> {{ s.name }}</label>{% endfor %}
+        </div>
+        <div class="pn-hint" id="pnSkillsHint" hidden>Asks everyone currently signed off on any of the ticked skills.</div>
+        {% endif %}
+    </div>
+
+    <div class="sw-actions" style="justify-content:flex-start">
+        <button type="submit" class="btn btn-primary" id="pnSend"><i class="fas fa-paper-plane"></i> Send poll</button>
+        <a class="btn btn-secondary" href="{{ url_for('polls.polls_list') }}">Cancel</a>
+    </div>
+    <p class="pn-hint" style="margin:0">Everyone asked gets a notification (push, and email if set up) with a link to answer.</p>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const EVENTS = {{ events|tojson }};
+  const slotsBox = document.getElementById('pnSlots');
+  let n = 0;
+
+  function slotRow(s) {
+    s = s || {};
+    const i = ++n;
+    const row = document.createElement('div');
+    row.className = 'pn-slot';
+    row.dataset.eventId = s.event_id || '';
+    const allDay = !!s.all_day;
+    row.innerHTML = `
+      <div><label for="pnL${i}">Label (optional)</label><input type="text" id="pnL${i}" class="pn-label-in" maxlength="150" placeholder="e.g. Bump-in"></div>
+      <label class="pn-allday"><input type="checkbox" class="pn-ad"> All day</label>
+      <div><label for="pnS${i}">Start</label><input id="pnS${i}" class="pn-start" required></div>
+      <div><label for="pnE${i}">End</label><input id="pnE${i}" class="pn-end"></div>
+      <button type="button" class="pn-x" aria-label="Remove this date"><i class="fas fa-xmark"></i></button>`;
+    const ad = row.querySelector('.pn-ad'), st = row.querySelector('.pn-start'), en = row.querySelector('.pn-end');
+    row.querySelector('.pn-label-in').value = s.label || '';
+    function setType(keep) {
+      const t = ad.checked ? 'date' : 'datetime-local';
+      const sv = st.value, ev = en.value;
+      st.type = en.type = t;
+      if (keep) {
+        st.value = ad.checked ? sv.slice(0, 10) : (sv ? (sv.length === 10 ? sv + 'T18:00' : sv) : '');
+        en.value = ad.checked ? ev.slice(0, 10) : (ev ? (ev.length === 10 ? ev + 'T22:00' : ev) : '');
+      }
+      row.querySelector(`label[for=pnE${i}]`).textContent = ad.checked ? 'Last day (optional)' : 'End';
+    }
+    ad.checked = allDay;
+    setType(false);
+    st.value = allDay ? (s.start || '').slice(0, 10) : (s.start || '').slice(0, 16);
+    en.value = allDay ? (s.end || '').slice(0, 10) : (s.end || '').slice(0, 16);
+    if (s.event_title) {
+      const note = document.createElement('div');
+      note.className = 'pn-ev';
+      note.textContent = 'From ' + s.event_title;
+      row.appendChild(note);
+    }
+    ad.addEventListener('change', () => setType(true));
+    st.addEventListener('change', () => {
+      if (!ad.checked && st.value && (!en.value || en.value <= st.value)) en.value = SW.addHours(st.value, 3);
+    });
+    row.querySelector('.pn-x').addEventListener('click', () => row.remove());
+    slotsBox.appendChild(row);
+    return row;
+  }
+
+  function addEvent(id) {
+    const e = EVENTS.find((x) => String(x.id) === String(id));
+    if (!e) return;
+    const times = e.times.length ? e.times : [{ label: '', start: e.start, end: e.end }];
+    times.forEach((t) => slotRow({ label: t.label || e.title, start: t.start, end: t.end,
+                                   all_day: e.all_day, event_id: e.id, event_title: e.title }));
+  }
+
+  document.getElementById('pnAddDate').addEventListener('click', () => {
+    const last = slotsBox.lastElementChild;
+    const row = slotRow();
+    if (last) {   // next day, same times
+      const ls = last.querySelector('.pn-start').value, le = last.querySelector('.pn-end').value;
+      if (ls) {
+        const ad = last.querySelector('.pn-ad').checked;
+        row.querySelector('.pn-ad').checked = ad;
+        row.querySelector('.pn-ad').dispatchEvent(new Event('change'));
+        row.querySelector('.pn-start').value = ad ? SW.addHours(ls, 24).slice(0, 10) : SW.addHours(ls, 24);
+        if (le) row.querySelector('.pn-end').value = ad ? '' : SW.addHours(le, 24);
+      }
+    }
+    row.querySelector('.pn-start').focus();
+  });
+  const fromEv = document.getElementById('pnFromEvent');
+  fromEv.addEventListener('change', () => { dropBlankRows(); addEvent(fromEv.value); fromEv.value = ''; });
+  const evSel = document.getElementById('pnEvent');
+  const dropBlankRows = () => [...slotsBox.children].forEach((row) => {
+    if (!row.querySelector('.pn-start').value && !row.querySelector('.pn-label-in').value.trim()) row.remove();
+  });
+  // Picking the poll's event fills in its times, unless dates have already been entered
+  evSel.addEventListener('change', () => {
+    dropBlankRows();
+    if (evSel.value && !slotsBox.children.length) addEvent(evSel.value);
+    if (!slotsBox.children.length) slotRow();
+  });
+
+  if (evSel.value) addEvent(evSel.value); else slotRow();
+
+  const people = document.getElementById('pnPeople'), skills = document.getElementById('pnSkills'),
+        skillsHint = document.getElementById('pnSkillsHint');
+  document.querySelectorAll('input[name=audience]').forEach((r) => r.addEventListener('change', () => {
+    const v = document.querySelector('input[name=audience]:checked').value;
+    people.hidden = v !== 'people';
+    if (skills) { skills.hidden = v !== 'skills'; skillsHint.hidden = v !== 'skills'; }
+  }));
+
+  document.getElementById('pollForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const audience = document.querySelector('input[name=audience]:checked').value;
+    const box = audience === 'people' ? people : audience === 'skills' ? skills : null;
+    const slots = [...slotsBox.children].map((row) => ({
+      label: row.querySelector('.pn-label-in').value.trim(),
+      all_day: row.querySelector('.pn-ad').checked,
+      start: row.querySelector('.pn-start').value,
+      end: row.querySelector('.pn-end').value || null,
+      event_id: row.dataset.eventId ? Number(row.dataset.eventId) : null,
+    }));
+    const data = {
+      title: document.getElementById('pnTitle').value.trim(),
+      message: document.getElementById('pnMessage').value.trim(),
+      event_id: evSel.value ? Number(evSel.value) : null,
+      answer_by: document.getElementById('pnAnswerBy').value || null,
+      audience,
+      audience_ids: box ? [...box.querySelectorAll('input:checked')].map((c) => Number(c.value)) : [],
+      slots,
+    };
+    const btn = document.getElementById('pnSend');
+    btn.disabled = true;
+    const r = await SW.run(() => SW.api('POST', '/api/polls', data));
+    btn.disabled = false;
+    if (r) {
+      SW.toast(`Poll sent to ${r.asked} ${r.asked === 1 ? 'person' : 'people'}`);
+      setTimeout(() => { location.href = r.url; }, 400);
+    }
+  });
+})();
+</script>
+{% endblock %}
