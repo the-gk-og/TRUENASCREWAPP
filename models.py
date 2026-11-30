@@ -110,6 +110,8 @@ class Equipment(db.Model):
     location_picture = db.Column(db.String(300), nullable=True)
     # A road case / kit type: each of its items can hold other items (see CaseItem)
     is_case          = db.Column(db.Boolean, default=False)
+    # When a QR label sheet last included this type's group label (routes/labels.py)
+    label_printed_at = db.Column(db.DateTime)
     # Individual physical units (opt-in: empty for items tracked only by quantity)
     units            = db.relationship('EquipmentUnit', backref='equipment',
                                        cascade='all, delete-orphan',
@@ -179,6 +181,7 @@ class EquipmentUnit(db.Model):
     status        = db.Column(db.String(20), nullable=False, default='available')
     notes         = db.Column(db.Text)
     created_at    = db.Column(db.DateTime, default=datetime.utcnow)
+    label_printed_at = db.Column(db.DateTime)    # last put on a QR label sheet (routes/labels.py)
 
     def allocations(self, current_only=True):
         """Pick list lines this unit is allocated to, newest event first.
