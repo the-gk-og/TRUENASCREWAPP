@@ -129,6 +129,7 @@
     const focus = document.activeElement && document.activeElement.closest('.ro-addsong');
     const focusAct = focus ? focus.dataset.act : null, focusName = focus ? document.activeElement.name : null;
     list.innerHTML = P.acts.map(actHtml).join('');
+    if (RO.onRender) RO.onRender(P, list, CFG);          // add-ons (changeovers.js) draw into the list
     document.getElementById('runEmpty').hidden = P.acts.length > 0;
     document.getElementById('runCount').textContent = P.count;
     document.querySelectorAll('.ev-tabs [data-tab="run"] .n').forEach((n) => { n.textContent = P.count; });
@@ -327,6 +328,7 @@
   /* ---------------------------------------------------------------- live */
   const go = (id) => mutate(() => SW.api('POST', `/events/${CFG.eventId}/running-order/go`, id ? { item_id: id } : {}));
 
+  RO.refresh = () => refresh();
   RO.init = function (cfg) {
     CFG = cfg;
     list = document.getElementById('runList');
