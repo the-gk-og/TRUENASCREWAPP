@@ -291,7 +291,9 @@
       const uid = 'io' + kind + Math.random().toString(36).slice(2, 6);
       imp.innerHTML =
         `<div class="sw-io-label">Import</div>
-         <input type="file" class="sw-io-file" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Spreadsheet to import">
+         <div class="sw-hint">Excel, CSV, or a table in a Word document. Your own column headings work too
+           (e.g. ${kind === 'run' ? 'Band, Timing, Students, Equipment' : 'Time, Song, Musicians/Crew'}).</div>
+         <input type="file" class="sw-io-file" accept=".xlsx,.xlsm,.csv,.docx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Spreadsheet or Word table to import">
          <div class="sw-io-modes">
            <label><input type="radio" name="${uid}" value="append" checked> Add to what's here</label>
            <label><input type="radio" name="${uid}" value="replace"> Replace all ${n ? `${n} existing` : 'existing'}</label>
