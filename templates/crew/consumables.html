@@ -115,6 +115,24 @@ document.addEventListener('DOMContentLoaded', function () {
         set('cLowText', e => { e.textContent = `${n} item${n === 1 ? '' : 's'} running low.`; });
     }
 
+    // Put an item's new count and low state into its row
+    function showItem(tr, item) {
+        tr.querySelector('[data-qty]').textContent = item.quantity;
+        tr.classList.toggle('cons-low', item.is_low);
+        tr.dataset.low = item.is_low ? '1' : '0';
+        tr.querySelector('[data-lowpill]').hidden = !item.is_low;
+        recountLow();
+    }
+
+    // The Undo on the toast takes that one movement back
+    async function undo(tr, movementId) {
+        try {
+            const r = await SW.api('POST', `/consumables/movement/${movementId}/undo`);
+            showItem(tr, r.item);
+            SW.toast(`Undone · ${r.item.quantity} ${r.item.name} left`);
+        } catch (e) { SW.toast(e.message, 'error'); }
+    }
+
     // Quick −1 / +1 from the list
     document.querySelectorAll('#cTable [data-step]').forEach(function (b) {
         b.addEventListener('click', async function () {
@@ -122,12 +140,10 @@ document.addEventListener('DOMContentLoaded', function () {
             b.disabled = true;
             try {
                 const r = await SW.api('POST', `/consumables/${id}/${b.dataset.step}`, { amount: 1 });
-                tr.querySelector('[data-qty]').textContent = r.item.quantity;
-                tr.classList.toggle('cons-low', r.item.is_low);
-                tr.dataset.low = r.item.is_low ? '1' : '0';
-                tr.querySelector('[data-lowpill]').hidden = !r.item.is_low;
-                recountLow();
-                SW.toast(`${b.dataset.step === 'use' ? 'Took' : 'Put back'} 1 ${r.item.name} · ${r.item.quantity} left`);
+                showItem(tr, r.item);
+                SW.toast(`${b.dataset.step === 'use' ? 'Took' : 'Put back'} 1 ${r.item.name} · ${r.item.quantity} left`, 'ok', {
+                    action: { label: 'Undo', onClick: () => undo(tr, r.movement.id) },
+                });
             } catch (e) { SW.toast(e.message, 'error'); }
             b.disabled = false;
         });
