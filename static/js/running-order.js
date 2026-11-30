@@ -14,11 +14,11 @@
   'use strict';
   const RO = (window.RunningOrder = {});
   const esc = (s) => SW.esc(s);
-  let CFG, P, list, offset = 0, sortables = [], tick = null, poll = null, busy = false;
+  let CFG, P, list, offset = null, sortables = [], tick = null, poll = null, busy = false;
 
   /* ---------------------------------------------------------------- time helpers */
   const parse = (iso) => (iso ? new Date(iso) : null);           // naive ISO = the venue's wall clock
-  const serverNow = () => Date.now() - offset;
+  const serverNow = () => Date.now() - (offset || 0);
   function clock(iso) {
     if (!iso) return '';
     const h = Number(iso.slice(11, 13)), m = iso.slice(14, 16);
@@ -45,13 +45,18 @@
   const byId = (id) => flat().find((x) => x.id === Number(id));
   function actOf(row) { return row.parent_id ? P.acts.find((a) => a.id === row.parent_id) : null; }
 
-  function load(data) {
+  // Keep the page's clock in step with the server's, but only move it when it's clearly off:
+  // re-setting it from every answer (each late by the network delay) made the timer jitter.
+  function load(data, sentAt) {
     P = data;
-    offset = Date.now() - parse(P.now).getTime();
+    const got = Date.now(), rtt = sentAt ? got - sentAt : 1000;
+    const est = (sentAt ? (sentAt + got) / 2 : got) - parse(P.now).getTime();
+    if (offset == null || Math.abs(est - offset) > 1000 + rtt / 2) offset = est;
     render();
   }
   async function refresh() {
-    try { load(await SW.api('GET', `/events/${CFG.eventId}/running-order`)); }
+    const sentAt = Date.now();
+    try { load(await SW.api('GET', `/events/${CFG.eventId}/running-order`), sentAt); }
     catch (err) { SW.toast(err.message, 'error'); }
   }
   const whenIdle = async () => { for (let i = 0; busy && i < 200; i++) await new Promise((r) => setTimeout(r, 50)); };
@@ -185,8 +190,12 @@
       } else d.textContent = '';
     }
     tickClock();
-    clearInterval(tick);
-    if (cur) tick = setInterval(tickClock, 1000);
+    clearTimeout(tick);
+    // Redraw just after each second ticks over, so the timer never skips or repeats a second
+    if (cur) tick = setTimeout(function everySecond() {
+      tickClock();
+      tick = setTimeout(everySecond, 1000 - (serverNow() % 1000) + 20);
+    }, 1000 - (serverNow() % 1000) + 20);
 
     const ctl = document.getElementById('roControls');
     if (ctl) {
