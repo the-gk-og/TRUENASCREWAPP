@@ -87,6 +87,33 @@ def create_app(config_name: str | None = None):
     from services.event_times import when_text as _when_text
     app.jinja_env.filters['event_when'] = _when_text
 
+    # Every static URL carries a fingerprint of the file's contents (?v=…), so after a deploy
+    # browsers and the service worker fetch the new CSS/JS at once instead of serving a stale copy.
+    # Fingerprints are cached per process (a deploy restarts it); in debug they follow edits.
+    _fingerprints = {}
+
+    def static_version(filename):
+        path = os.path.join(app.static_folder, filename)
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            return None
+        hit = _fingerprints.get(path)
+        if hit and (not app.debug or hit[0] == mtime):
+            return hit[1]
+        import hashlib
+        with open(path, 'rb') as f:
+            v = hashlib.sha1(f.read()).hexdigest()[:10]
+        _fingerprints[path] = (mtime, v)
+        return v
+
+    @app.url_defaults
+    def _fingerprint_static(endpoint, values):
+        if endpoint == 'static' and 'filename' in values and 'v' not in values:
+            v = static_version(values['filename'])
+            if v:
+                values['v'] = v
+
     # Context processor
     @app.context_processor
     def inject_globals():
@@ -101,13 +128,9 @@ def create_app(config_name: str | None = None):
             except Exception:
                 return 0
         def asset(filename):
-            """Static URL with the file's mtime, so a deploy never serves stale CSS/JS from cache."""
+            """Static URL with a fingerprint of the file (see static_version below)."""
             from flask import url_for
-            try:
-                v = int(os.path.getmtime(os.path.join(app.static_folder, filename)))
-            except OSError:
-                v = 0
-            return url_for('static', filename=filename, v=v)
+            return url_for('static', filename=filename)
         return dict(
             get_user_by_username=get_user_by_username,
             gear_quarantined=gear_quarantined,

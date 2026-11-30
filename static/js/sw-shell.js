@@ -470,7 +470,7 @@
       reg.active.postMessage({
         type: 'warm',
         pages: ['/dashboard', '/equipment/checkout', '/picklist'],
-        files: ['/static/js/sw-scanner.js', 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
+        files: [document.documentElement.dataset.scanner || '/static/js/sw-scanner.js', 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js',
                 'https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js'],
       });
     }).catch(() => {});

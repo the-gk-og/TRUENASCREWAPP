@@ -1,0 +1,16 @@
+/* changeovers.css - the Changeovers view of the running order (static/js/changeovers.js) */
+#roChangeovers.co-on { background:var(--bg-nav-active); color:var(--text-nav-active); }
+.co-box { border-top:1px dashed var(--border-strong); padding:.5rem .75rem .6rem 1.6rem; font-size:.88rem;
+  background:color-mix(in srgb, var(--primary) 5%, transparent); }
+.co-box.co-empty { border:1px dashed var(--border-strong); border-radius:8px; margin-bottom:.6rem; }
+.co-head { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; color:var(--text-secondary); }
+.co-head > i { color:var(--primary); }
+.co-head .co-addgap { margin-left:auto; }
+.co-same .co-head { color:var(--text-muted); }
+.co-line { display:flex; gap:.35rem; flex-wrap:wrap; align-items:center; margin-top:.35rem; }
+.co-lab { flex:none; min-width:3.2rem; font-weight:600; font-size:.78rem; text-transform:uppercase; letter-spacing:.03em; color:var(--text-muted); }
+.co-box .sw-chip { font-size:.78rem; padding:.12rem .55rem; }
+.co-add { background:var(--ok-bg); color:var(--ok-fg); }
+.co-off { background:var(--bad-bg); color:var(--bad-fg); }
+.co-keep { background:var(--bg-nav-hover); color:var(--text-secondary); }
+@media (max-width: 600px) { .co-box { padding-left:.75rem; } .co-head .co-addgap { margin-left:0; } }
