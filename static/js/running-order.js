@@ -2,9 +2,12 @@
  * each with its songs. Planned times come from the server (worked out from the order and lengths);
  * the live clock records when each act and song actually starts, and shows how late the show is.
  *
- *   RunningOrder.init({ eventId, canManage, data })   // data = page_data.running_order
+ *   RunningOrder.init({ eventId, canManage, data, title })   // data = page_data.running_order
  *
- * Depends on sw-ui.js (SW.api, SW.form, SW.confirm, SW.toast, SW.esc) and SortableJS (optional).
+ * Managers can click a title or length to change it in place (Enter saves, Esc cancels), delete
+ * with an Undo toast, and duplicate an act. On a phone a row's tools sit in a ⋯ menu beside Start.
+ *
+ * Depends on sw-ui.js (SW.api, SW.form, SW.confirm, SW.toast, SW.undoToast, SW.esc) and SortableJS (optional).
  * Everything user-typed is escaped with SW.esc before it touches innerHTML.
  */
 (function () {
@@ -51,6 +54,7 @@
     try { load(await SW.api('GET', `/events/${CFG.eventId}/running-order`)); }
     catch (err) { SW.toast(err.message, 'error'); }
   }
+  const whenIdle = async () => { for (let i = 0; busy && i < 200; i++) await new Promise((r) => setTimeout(r, 50)); };
   async function mutate(fn) {
     if (busy) return;
     busy = true;
@@ -76,11 +80,18 @@
     if (!CFG.canManage) return '';
     const t = song ? 'song' : 'act';
     return `<div class="ro-btns">
-      <button class="btn btn-ghost btn-icon ro-go" data-ro="go" data-id="${r.id}" title="Start this ${t} now"><i class="fas fa-play"></i></button>
-      <button class="btn btn-ghost btn-icon" data-ro="up" data-id="${r.id}" title="Move up"><i class="fas fa-arrow-up"></i></button>
-      <button class="btn btn-ghost btn-icon" data-ro="down" data-id="${r.id}" title="Move down"><i class="fas fa-arrow-down"></i></button>
-      <button class="btn btn-ghost btn-icon" data-ro="edit" data-id="${r.id}" title="Edit"><i class="fas fa-pen"></i></button>
-      <button class="btn btn-ghost btn-icon" data-ro="del" data-id="${r.id}" title="Delete"><i class="fas fa-trash"></i></button></div>`;
+      <button class="btn btn-ghost btn-icon ro-go" data-ro="go" data-id="${r.id}" title="Start this ${t} now"><i class="fas fa-play"></i><span class="ro-go-label">Start</span></button>
+      <span class="ro-tools">${TOOLS(song).map(([k, icon, label]) =>
+        `<button class="btn btn-ghost btn-icon" data-ro="${k}" data-id="${r.id}" title="${label}"><i class="fas ${icon}"></i></button>`).join('')}</span>
+      <button class="btn btn-ghost btn-icon ro-more" data-ro="more" data-id="${r.id}" title="More" aria-label="More for ${esc(r.title)}" aria-haspopup="menu"><i class="fas fa-ellipsis"></i></button></div>`;
+  }
+  const TOOLS = (song) => [['up', 'fa-arrow-up', 'Move up'], ['down', 'fa-arrow-down', 'Move down'], ['edit', 'fa-pen', 'Edit'],
+    ...(song ? [] : [['dup', 'fa-clone', 'Duplicate (with its songs)']]), ['del', 'fa-trash', 'Delete']];
+  // Click-to-edit targets: only for people who can change the running order
+  function editable(r, field, html, cls) {
+    if (!CFG.canManage) return html ? `<span class="${cls || ''}">${html}</span>` : '';
+    const tip = field === 'title' ? 'Click to rename' : 'Click to change the length';
+    return `<span class="ro-edit ${cls || ''}" data-edit="${field}" data-id="${r.id}" role="button" tabindex="0" title="${tip}">${html}</span>`;
   }
   function state(r) {
     return (r.live ? ' ro-on' : '') + (r.started_at && !r.live ? ' ro-done' : '') + (P.next_id === r.id && P.started ? ' ro-next' : '');
@@ -90,15 +101,19 @@
       ${CFG.canManage ? '<span class="handle ro-h-song" title="Drag to reorder or move to another act"><i class="fas fa-grip-vertical"></i></span>' : ''}
       <span class="ro-sn">${s.n}</span>
       <span class="ro-time">${P.timed ? clock(s.planned) : ''}</span>
-      <div class="ro-main"><div class="ro-title">${esc(s.title)}</div>
-        <div class="ro-meta">${s.duration ? `<span class="ro-len">${esc(s.duration)}</span>` : ''}${actual(s)}</div>
+      <div class="ro-main"><div class="ro-title">${editable(s, 'title', esc(s.title))}</div>
+        <div class="ro-meta">${s.duration ? editable(s, 'duration', esc(s.duration), 'ro-len')
+          : CFG.canManage ? editable(s, 'duration', '+ length', 'ro-len ro-add-len') : ''}${actual(s)}</div>
         ${s.description || s.notes ? `<div class="ro-notes">${esc([s.description, s.notes].filter(Boolean).join('\n'))}</div>` : ''}</div>
       ${buttons(s, true)}</div>`;
   }
   function actHtml(a) {
     const quiet = a.quiet ? ' ro-quiet' : '';
-    let length = a.duration ? `<span class="sw-chip plain"><i class="fas fa-hourglass-half"></i>${esc(a.duration)}</span>` : '';
-    if (!a.duration && a.songs_length) length = `<span class="sw-chip plain" title="The songs' lengths added up"><i class="fas fa-hourglass-half"></i>${len(a.songs_length)}</span>`;
+    let length = a.duration ? editable(a, 'duration', `<i class="fas fa-hourglass-half"></i>${esc(a.duration)}`, 'sw-chip plain')
+      : CFG.canManage && !a.songs_length ? editable(a, 'duration', '+ length', 'ro-len ro-add-len') : '';
+    if (!a.duration && a.songs_length) length = CFG.canManage
+      ? editable(a, 'duration', `<i class="fas fa-hourglass-half"></i>${len(a.songs_length)}`, 'sw-chip plain')
+      : `<span class="sw-chip plain" title="The songs' lengths added up"><i class="fas fa-hourglass-half"></i>${len(a.songs_length)}</span>`;
     else if (a.duration && a.songs_length && a.minutes != null && Math.round(a.songs_length) > Math.round(a.minutes))
       length += `<span class="sw-chip warn" title="The songs add up to more than the act's length">Songs add up to ${len(a.songs_length)}</span>`;
     const songs = a.songs.length ? `<span class="sw-chip plain">${a.songs.length} song${a.songs.length === 1 ? '' : 's'}</span>` : '';
@@ -108,7 +123,7 @@
         <span class="num">${a.n}</span>
         <span class="ro-time">${P.timed ? clock(a.planned) : ''}</span>
         <div class="ro-main">
-          <div class="ro-title">${esc(a.title)}${a.kind ? ` <span class="sw-chip ro-kind">${esc(a.kind)}</span>` : ''}</div>
+          <div class="ro-title">${editable(a, 'title', esc(a.title))}${a.kind ? ` <span class="sw-chip ro-kind">${esc(a.kind)}</span>` : ''}</div>
           <div class="ro-meta">${length}${songs}${actual(a)}</div>
           ${a.performers ? `<div class="ro-notes ro-who" title="Performers"><i class="fas fa-users"></i> ${esc(a.performers.split('\n').join(', '))}</div>` : ''}
           ${a.equipment ? `<div class="ro-notes ro-needs" title="Equipment needed"><i class="fas fa-plug"></i> ${esc(a.equipment.split('\n').join(', '))}</div>` : ''}
@@ -320,13 +335,114 @@
     if (await SW.runForm({ eventId: CFG.eventId, item: row })) { SW.toast('Saved'); refresh(); }
   }
 
-  async function remove(id) {
+  // Deletes straight away; the toast's Undo puts it back where it was (songs, people, times and all)
+  function remove(id) {
     const row = byId(id);
     if (!row) return;
     const what = row.parent_id ? `the song “${row.title}”` : row.songs.length
       ? `“${row.title}” and its ${row.songs.length} song${row.songs.length === 1 ? '' : 's'}` : `“${row.title}”`;
-    if (!(await SW.confirm(`Delete ${what}?`, { danger: true, okText: 'Delete' }))) return;
-    mutate(() => SW.api('DELETE', `/events/crew-run/${id}/delete`));
+    return mutate(async () => {
+      const r = await SW.api('DELETE', `/events/crew-run/${id}/delete`);
+      SW.undoToast(`Deleted ${what}`, async () => {
+        await whenIdle();
+        mutate(async () => { const p = await SW.api('POST', `/events/${CFG.eventId}/crew-run/restore`, { item: r.undo }); SW.toast('Put back'); return p; });
+      });
+    });
+  }
+
+  function duplicate(id) {
+    return mutate(async () => {
+      const r = await SW.api('POST', `/events/crew-run/${id}/duplicate`);
+      setTimeout(() => {
+        const el = list.querySelector(`.ro-act[data-id="${r.id}"]`);
+        if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('ro-flash'); }
+      });
+      SW.toast('Duplicated: rename the copy by clicking its title');
+      return r;
+    });
+  }
+
+  /* ---------------------------------------------------------------- click to edit */
+  let editing = null;
+  function inlineEdit(target) {
+    const row = byId(target.dataset.id), field = target.dataset.edit;
+    if (!row || editing) return;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = `sw-input ro-inline ro-inline-${field}`;
+    input.maxLength = field === 'title' ? 200 : 50;
+    input.value = row[field] || '';
+    input.setAttribute('aria-label', field === 'title' ? 'Title' : 'Length');
+    if (field === 'duration') input.placeholder = 'e.g. 15 min';
+    target.replaceWith(input);
+    editing = input;
+    input.focus(); input.select();
+    let finished = false;
+    const finish = (save) => {
+      if (finished) return;
+      finished = true;
+      editing = null;
+      const v = input.value.trim();
+      if (!save || v === (row[field] || '') || (field === 'title' && !v)) { render(); return; }
+      mutate(() => SW.api('PUT', `/events/crew-run/${row.id}/edit`, {
+        title: row.title, duration: row.duration, kind: row.kind, description: row.description, notes: row.notes,
+        performers: row.performers, equipment: row.equipment, [field]: v,
+      }));
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  /* ---------------------------------------------------------------- the ⋯ menu (phones) */
+  let menu = null;
+  function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+  function openMenu(btn) {
+    closeMenu();
+    const row = byId(btn.dataset.id);
+    if (!row) return;
+    menu = document.createElement('div');
+    menu.className = 'ro-menu';
+    menu.setAttribute('role', 'menu');
+    menu.innerHTML = TOOLS(!!row.parent_id).map(([k, icon, label]) =>
+      `<button type="button" role="menuitem" class="${k === 'del' ? 'danger' : ''}" data-ro="${k}" data-id="${row.id}"><i class="fas ${icon}"></i>${label}</button>`).join('');
+    menu.dataset.for = row.id;
+    document.body.appendChild(menu);                       // fixed, so the act card's overflow can't clip it
+    const b = btn.getBoundingClientRect(), h = menu.offsetHeight, w = menu.offsetWidth;
+    const below = b.bottom + 4 + h <= window.innerHeight - 8;
+    menu.style.top = `${below ? b.bottom + 4 : Math.max(8, b.top - 4 - h)}px`;
+    menu.style.left = `${Math.max(8, Math.min(b.right - w, window.innerWidth - w - 8))}px`;
+    menu.querySelector('button').focus({ preventScroll: true });
+  }
+
+  /* ---------------------------------------------------------------- copy as text */
+  function asText() {
+    const out = [];
+    if (CFG.title) out.push(`Running order: ${CFG.title}`, '');
+    P.acts.forEach((a) => {
+      const at = P.timed && a.planned ? `, ${clock(a.planned)}` : '';
+      const l = a.length != null ? ` (${len(a.length)})` : '';
+      out.push(`${a.n}. ${a.title}${at}${l}`);
+      if (a.performers) out.push(`   ${a.performers.split('\n').map((x) => x.trim()).filter(Boolean).join(', ')}`);
+      a.songs.forEach((s) => out.push(`   - ${s.title}${s.duration ? ` (${s.duration})` : ''}`));
+    });
+    if (P.timed && P.end) out.push('', `Finishes about ${clock(P.end)}`);
+    return out.join('\n');
+  }
+  async function copyText() {
+    if (!P.acts.length) { SW.toast('The running order is empty', 'error'); return; }
+    const text = asText();
+    try { await navigator.clipboard.writeText(text); }
+    catch (_) {                                              // older browsers / not https
+      const ta = Object.assign(document.createElement('textarea'), { value: text });
+      ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy'); ta.remove();
+      if (!ok) { SW.toast('Couldn\u2019t copy: your browser blocked it', 'error'); return; }
+    }
+    SW.toast('Running order copied: paste it into an email or chat');
   }
 
   /* ---------------------------------------------------------------- live */
@@ -340,11 +456,37 @@
     load(cfg.data);
 
     list.addEventListener('click', (e) => {
+      const t = e.target.closest('.ro-edit');
+      if (t && CFG.canManage) { e.preventDefault(); inlineEdit(t); return; }
       const b = e.target.closest('[data-ro]');
       if (!b) return;
       e.preventDefault();
+      if (b.dataset.ro === 'more') { if (menu && menu.dataset.for === b.dataset.id) closeMenu(); else openMenu(b); return; }
+      act(b);
+    });
+    // The ⋯ menu lives on <body>: its items use the same data-ro actions as the row buttons
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('.ro-menu [data-ro]');
+      if (b) { e.preventDefault(); act(b); return; }
+      if (menu && !e.target.closest('.ro-menu, .ro-more')) closeMenu();
+    });
+    window.addEventListener('scroll', closeMenu, { passive: true });
+    window.addEventListener('resize', closeMenu);
+    function act(b) {
+      closeMenu();
       const id = Number(b.dataset.id);
-      ({ go: () => go(id), up: () => move(id, -1), down: () => move(id, 1), edit: () => edit(id), del: () => remove(id) })[b.dataset.ro]();
+      ({ go: () => go(id), up: () => move(id, -1), down: () => move(id, 1), edit: () => edit(id),
+         dup: () => duplicate(id), del: () => remove(id) })[b.dataset.ro]();
+    }
+    list.addEventListener('keydown', (e) => {
+      const t = e.target.closest('.ro-edit');
+      if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); inlineEdit(t); }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menu) {
+        const b = list.querySelector(`.ro-more[data-id="${menu.dataset.for}"]`);
+        closeMenu(); if (b) b.focus();
+      }
     });
     list.addEventListener('submit', (e) => {
       const form = e.target.closest('.ro-addsong');
@@ -373,12 +515,13 @@
         mutate(() => SW.api('POST', `/events/${CFG.eventId}/running-order/reset`, {}));
       },
       'paste-run': paste,
+      'copy-run': copyText,
     };
 
     // Other people's phones follow the show: refresh while the tab is open and the show is on
     poll = setInterval(() => {
       const pane = list.closest('.ev-pane');
-      if (document.hidden || (pane && pane.hidden) || busy) return;
+      if (document.hidden || (pane && pane.hidden) || busy || editing || menu) return;
       if (document.activeElement && document.activeElement.closest('#runList, #runQuick')) return;
       refresh();
     }, 20000);

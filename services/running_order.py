@@ -302,6 +302,123 @@ def copy_to(src_event_id: int, dst_event_id: int) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Undo a delete, duplicate an act
+# ---------------------------------------------------------------------------
+
+def _row_undo(item: CrewRunItem) -> dict:
+    return {**{k: getattr(item, k) for k in _PLANNED},
+            'started_at': _iso(item.started_at), 'ended_at': _iso(item.ended_at),
+            'inputs': [{'channel_id': u.channel_id, 'label': u.label, 'performer': u.performer}
+                       for u in getattr(item, 'inputs', [])]}
+
+
+def undo_data(item: CrewRunItem) -> dict:
+    """Everything needed to put a row back exactly as it was (its songs too, for an act): sent
+    to the page with the delete, and back to put_back() if the delete is undone."""
+    return {**_row_undo(item), 'parent_id': item.parent_id,
+            'songs': [_row_undo(s) for s in sorted(item.songs, key=lambda s: (s.order_number, s.id))]}
+
+
+def _make_space(event_id: int, parent_id: int | None, at: int) -> int:
+    """Shift the rows at position ``at`` and after down one, so a row can go in at ``at``.
+    Returns the position to use (the end, if ``at`` is past it)."""
+    renumber(event_id)
+    q = CrewRunItem.query.filter_by(event_id=event_id)
+    q = q.filter(CrewRunItem.parent_id.is_(None)) if parent_id is None else q.filter(CrewRunItem.parent_id == parent_id)
+    rows = q.all()
+    at = max(1, min(int(at or 0) or len(rows) + 1, len(rows) + 1))
+    for r in rows:
+        if r.order_number >= at:
+            r.order_number += 1
+    return at
+
+
+def _dt(v):
+    if not v:
+        return None
+    try:
+        return datetime.fromisoformat(str(v)).replace(tzinfo=None, microsecond=0)
+    except ValueError:
+        return None
+
+
+def _clip(v, n=None):
+    s = str(v).strip() if v is not None else ''
+    return s[:n] if n else s
+
+
+_LIMITS = {'title': 200, 'duration': 50, 'kind': 50}
+
+
+def _row_from(d: dict, event_id: int, parent_id: int | None, order_number: int) -> CrewRunItem:
+    vals = {k: _clip(d.get(k), _LIMITS.get(k)) or None for k in _PLANNED if k != 'order_number'}
+    vals['title'] = vals['title'] or 'Untitled'
+    return CrewRunItem(event_id=event_id, parent_id=parent_id, order_number=order_number,
+                       started_at=_dt(d.get('started_at')), ended_at=_dt(d.get('ended_at')), **vals)
+
+
+def _inputs_from(d: dict, act: CrewRunItem, channels: set[int]) -> None:
+    from models import ActInput
+    seen = set()
+    for u in d.get('inputs') or []:
+        cid = u.get('channel_id') if isinstance(u, dict) else None
+        if isinstance(cid, int) and cid in channels and cid not in seen:
+            seen.add(cid)
+            db.session.add(ActInput(channel_id=cid, act_id=act.id,
+                                    label=_clip(u.get('label'), 120) or None,
+                                    performer=_clip(u.get('performer'), 120) or None))
+
+
+def put_back(event_id: int, data: dict) -> CrewRunItem:
+    """Undo a delete: re-create a row from undo_data() in its old place, with its songs, recorded
+    times and input-list uses. A song whose act has gone since comes back as an act at the end.
+    Raises ValueError for data that isn't a row."""
+    from models import InputChannel
+    if not isinstance(data, dict) or not _clip(data.get('title')):
+        raise ValueError('Nothing to put back')
+    parent_id = data.get('parent_id')
+    parent = db.session.get(CrewRunItem, parent_id) if isinstance(parent_id, int) else None
+    if not parent or parent.event_id != event_id or parent.parent_id is not None:
+        parent_id = None
+    songs = data.get('songs') if parent_id is None else None
+    at = data.get('order_number') if isinstance(data.get('order_number'), int) else 0
+    if parent_id is None and data.get('parent_id') is not None:
+        at = 0                                              # its act has gone: to the end
+    pos = _make_space(event_id, parent_id, at)
+    row = _row_from(data, event_id, parent_id, pos)
+    db.session.add(row)
+    db.session.flush()
+    channels = {c.id for c in InputChannel.query.filter_by(event_id=event_id).all()}
+    if parent_id is None:
+        _inputs_from(data, row, channels)
+    for n, s in enumerate([s for s in songs or [] if isinstance(s, dict) and _clip(s.get('title'))], start=1):
+        db.session.add(_row_from(s, event_id, row.id, n))
+    db.session.flush()
+    renumber(event_id)
+    return row
+
+
+def duplicate(act: CrewRunItem) -> CrewRunItem:
+    """Copy an act with its songs, performers, equipment and input-list uses (not the recorded
+    times), straight after the original."""
+    from models import ActInput
+    pos = _make_space(act.event_id, None, act.order_number + 1)
+    copy = CrewRunItem(event_id=act.event_id, parent_id=None, order_number=pos,
+                       **{k: getattr(act, k) for k in _PLANNED if k != 'order_number'})
+    copy.title = (f'{act.title} (copy)')[:200]
+    db.session.add(copy)
+    db.session.flush()
+    for s in sorted(act.songs, key=lambda s: (s.order_number, s.id)):
+        db.session.add(CrewRunItem(event_id=act.event_id, parent_id=copy.id,
+                                   **{k: getattr(s, k) for k in _PLANNED}))
+    for u in act.inputs:
+        db.session.add(ActInput(channel_id=u.channel_id, act_id=copy.id, label=u.label, performer=u.performer))
+    db.session.flush()
+    renumber(act.event_id)
+    return copy
+
+
+# ---------------------------------------------------------------------------
 # Importing a running order pasted from Word / Excel / Google Docs, or typed as text
 # ---------------------------------------------------------------------------
 

@@ -1069,9 +1069,12 @@ def edit_event_schedule(schedule_id):
 @crew_required
 @manager_required
 def delete_event_schedule(schedule_id):
-    db.session.delete(EventSchedule.query.get_or_404(schedule_id))
+    item = EventSchedule.query.get_or_404(schedule_id)
+    undo = {'title': item.title, 'scheduled_time': item.scheduled_time.isoformat(timespec='minutes'),
+            'description': item.description or ''}          # Undo sends this back to schedule/add
+    db.session.delete(item)
     db.session.commit()
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'undo': undo})
 
 
 # ---------------------------------------------------------------------------
@@ -1229,11 +1232,42 @@ def edit_crew_run_item(item_id):
 def delete_crew_run_item(item_id):
     item = CrewRunItem.query.get_or_404(item_id)
     event_id = item.event_id
+    undo = running_order.undo_data(item)                    # the page offers Undo for a few seconds
     db.session.delete(item)                                 # an act takes its songs with it
     db.session.flush()
     _renumber(CrewRunItem, event_id)
     db.session.commit()
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'undo': undo})
+
+
+@events_bp.route('/events/<int:event_id>/crew-run/restore', methods=['POST'])
+@login_required
+@crew_required
+@manager_required
+def restore_crew_run_item(event_id):
+    """Undo a delete: {"item": <the "undo" a delete returned>}. Puts the row back in its old place
+    with its songs, recorded times and input-list uses."""
+    event = Event.query.get_or_404(event_id)
+    try:
+        row = running_order.put_back(event_id, body().get('item'))
+    except ValueError as e:
+        raise ApiError(str(e))
+    db.session.commit()
+    return jsonify({'success': True, 'id': row.id, **_order_json(event)})
+
+
+@events_bp.route('/events/crew-run/<int:item_id>/duplicate', methods=['POST'])
+@login_required
+@crew_required
+@manager_required
+def duplicate_crew_run_item(item_id):
+    """Copy an act with its songs, performers and equipment, straight after it."""
+    item = CrewRunItem.query.get_or_404(item_id)
+    if item.parent_id is not None:
+        raise ApiError('Only an act can be duplicated')
+    copy = running_order.duplicate(item)
+    db.session.commit()
+    return jsonify({'success': True, 'id': copy.id, **_order_json(item.event)})
 
 
 @events_bp.route('/events/<int:event_id>/run-start', methods=['PUT'])

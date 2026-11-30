@@ -2,7 +2,8 @@
  * sw-ui.js - shared UI helpers for the events system.
  *
  *   SW.api(method, url, data)      fetch JSON, throws Error(.status, .payload)
- *   SW.toast(msg, type)            small notification
+ *   SW.toast(msg, type, opts)      small notification (opts.action + onAction: a button, e.g. Undo)
+ *   SW.undoToast(msg, onUndo)      a toast with an Undo button for 8 seconds
  *   SW.confirm(msg, opts)          -> Promise<boolean>
  *   SW.choice(msg, options, opts)  -> Promise<value|null>
  *   SW.form({...})                 declarative modal form (see below)
@@ -84,15 +85,28 @@
   SW.reloadSoon = () => setTimeout(() => location.reload(), 300);
 
   // ---------------------------------------------------------------- toasts
-  SW.toast = function (msg, type) {
+  // opts (optional): { action: 'Undo', onAction: fn, duration: ms } adds a button to the toast;
+  // clicking it runs onAction once and closes the toast.
+  SW.toast = function (msg, type, opts) {
+    opts = opts || {};
     let box = document.querySelector('.sw-toasts');
     if (!box) { box = el('div', 'sw-toasts'); document.body.appendChild(box); }
     const t = el('div', `sw-toast ${type === 'error' ? 'error' : 'ok'}`);
     t.setAttribute('role', 'status');
-    t.textContent = msg;
+    const close = () => { if (t.isConnected && !t.classList.contains('out')) { t.classList.add('out'); setTimeout(() => t.remove(), 250); } };
+    if (opts.action) {
+      t.classList.add('has-action');
+      const m = el('span'); m.textContent = msg;
+      const b = el('button', 'sw-toast-btn'); b.type = 'button'; b.textContent = opts.action;
+      b.addEventListener('click', () => { close(); if (opts.onAction) opts.onAction(); }, { once: true });
+      t.append(m, b);
+    } else t.textContent = msg;
     box.appendChild(t);
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, type === 'error' ? 5000 : 2800);
+    setTimeout(close, opts.duration || (opts.action ? 8000 : type === 'error' ? 5000 : 2800));
+    return { close };
   };
+  /** A toast with an Undo button for about 8 seconds: SW.undoToast('Deleted “Band”', () => putBack()). */
+  SW.undoToast = (msg, onUndo) => SW.toast(msg, 'ok', { action: 'Undo', onAction: onUndo });
 
   // --------------------------------------------------------------- dialogs
   const stack = [];
