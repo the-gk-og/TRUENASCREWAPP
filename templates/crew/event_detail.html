@@ -248,6 +248,7 @@
         {% if can_manage %}<button class="btn btn-sm btn-primary" data-act="import-file" data-kind="run" title="Add rows from Excel, CSV or a Word table. You can also drop the file here."><i class="fas fa-file-import"></i>Import spreadsheet</button>
         <button class="btn btn-sm btn-ghost" data-act="paste-run"><i class="fas fa-paste"></i>Paste a list</button>{% endif %}
         <button class="btn btn-sm btn-ghost" id="roChangeovers" aria-pressed="false" title="Show what goes on and comes off stage between acts, from each act's equipment list"><i class="fas fa-right-left"></i>Changeovers</button>
+        <a class="btn btn-sm btn-ghost" href="{{ url_for('show_caller.show', event_id=event.id) }}" title="Full screen view for a tablet or laptop at the side of the stage: what's on now, what's next, and how late the show is running"><i class="fas fa-display"></i>Show caller</a>
         <button class="btn btn-sm btn-ghost" data-act="pdf-part" data-part="run" title="Download just this part as a PDF"><i class="fas fa-file-pdf"></i>PDF</button>
       </div></div>
     <div class="ev-clock" id="runClock">
