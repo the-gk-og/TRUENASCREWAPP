@@ -350,6 +350,22 @@
     });
   }
 
+  // Delete every act and song; the toast's Undo puts the whole running order back
+  async function clearAll() {
+    const acts = P.acts.length, songs = P.acts.reduce((n, a) => n + a.songs.length, 0);
+    if (!acts) { SW.toast('The running order is already empty'); return; }
+    const what = `all ${acts} act${acts === 1 ? '' : 's'}` + (songs ? ` and ${songs} song${songs === 1 ? '' : 's'}` : '');
+    if (!(await SW.confirm(`Delete ${what} from the running order?`, { danger: true, okText: 'Delete all' }))) return;
+    return mutate(async () => {
+      const r = await SW.api('DELETE', `/events/${CFG.eventId}/running-order`);
+      SW.undoToast(`Deleted ${what}`, async () => {
+        await whenIdle();
+        mutate(async () => { const p = await SW.api('POST', `/events/${CFG.eventId}/running-order/restore-all`, { items: r.undo }); SW.toast('Put back'); return p; });
+      });
+      return r;
+    });
+  }
+
   function duplicate(id) {
     return mutate(async () => {
       const r = await SW.api('POST', `/events/crew-run/${id}/duplicate`);
@@ -516,6 +532,7 @@
       },
       'paste-run': paste,
       'copy-run': copyText,
+      'clear-run': clearAll,
     };
 
     // Other people's phones follow the show: refresh while the tab is open and the show is on

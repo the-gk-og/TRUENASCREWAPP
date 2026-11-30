@@ -239,3 +239,16 @@ def test_cast_page_shows_running_order(app, admin):
     assert r.status_code == 200
     body = r.data.decode()
     assert 'Running order' in body and 'The Openers' in body and 'Song B' in body
+
+
+def test_delete_all_and_undo(app, admin, alice):
+    eid = mk(admin)
+    bill(admin, eid)
+    before = shape(order(admin, eid))
+    assert alice.delete(f'/events/{eid}/running-order').status_code == 403       # crew can't
+    r = admin.delete(f'/events/{eid}/running-order').get_json()
+    assert r['deleted'] == 3 and r['acts'] == [] and len(r['undo']) == 3
+    assert CrewRunItem.query.filter_by(event_id=eid).count() == 0
+    p = admin.post(f'/events/{eid}/running-order/restore-all', json={'items': r['undo']}).get_json()
+    assert shape(p) == before
+    assert admin.post(f'/events/{eid}/running-order/restore-all', json={'items': []}).status_code == 400
