@@ -4,9 +4,10 @@ routes/backstage.py
 Backstage calls for an event: the stage manager's call desk and a full-screen display
 for a backstage TV or tablet.
 
-* Call desk  (/events/<id>/calls)          - buttons for the standard calls plus custom text,
-                                             and the event's call log.  Only people who can
-                                             manage the event (admins, the event's creator).
+* Call desk  (/events/<id>/calls)          - now part of the show caller: opens /events/<id>/show
+                                             with its Calls panel (standard calls, custom text,
+                                             the call log).  Only people who can manage the event
+                                             (admins, the event's creator).
 * Display    (/events/<id>/calls/display)  - the current call, large, with a clock and a
                                              countdown to the event's next time.  Any logged-in
                                              crew account, so a kiosk login works.
@@ -98,9 +99,8 @@ def call_desk(event_id):
     if not can_edit_event(event):
         # Not allowed to give calls: show them what the backstage display shows.
         return redirect(url_for('backstage.display', event_id=event.id))
-    presets = [{'key': k, 'label': v[0], 'text': v[1]} for k, v in STANDARD_CALLS.items()]
-    return render_template('crew/backstage_calls.html', event=event, presets=presets,
-                           state=state_for(event, with_log=True))
+    # Calls are given from the show caller now, next to the running order
+    return redirect(url_for('show_caller.show', event_id=event.id, calls=1))
 
 
 @backstage_bp.route('/events/<int:event_id>/calls/display')

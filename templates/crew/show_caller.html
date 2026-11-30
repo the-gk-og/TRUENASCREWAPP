@@ -95,6 +95,38 @@
   .sc-msg { position:fixed; left:50%; bottom:calc(clamp(64px,13vh,110px) + 2rem); transform:translateX(-50%); background:var(--bad); color:#fff;
     padding:.6rem 1.1rem; border-radius:10px; font-weight:600; font-size:1.1rem; max-width:90vw; }
 
+  /* backstage calls: the call on the display (everyone), and the Calls panel (people who give calls) */
+  .sc-call { flex:none; display:flex; align-items:center; gap:.8rem; margin:.6rem 1.1rem 0; padding:.55rem 1rem; border-radius:12px;
+    background:color-mix(in srgb, var(--warn) 16%, var(--panel)); border:1px solid color-mix(in srgb, var(--warn) 55%, var(--line)); }
+  .sc-call i { font-style:normal; font-size:1.3rem; }
+  .sc-call b { font-size:clamp(1.05rem,2.2vw,1.6rem); font-weight:800; min-width:0; flex:1; overflow-wrap:anywhere; }
+  .sc-call small { color:var(--muted); font-size:clamp(.8rem,1.3vw,1rem); white-space:nowrap; }
+  .sc-call.flash { animation:callflash 1.2s ease-out 2; }
+  @keyframes callflash { 0% { background:var(--warn); } 100% { background:color-mix(in srgb, var(--warn) 16%, var(--panel)); } }
+  .sc-btn.on { background:var(--accent); border-color:var(--accent); color:var(--bg); }
+  .sc-calls { position:fixed; z-index:6; right:1.1rem; top:4.2rem; bottom:calc(clamp(64px,13vh,110px) + 1.6rem); width:min(440px, calc(100vw - 2.2rem));
+    background:var(--panel); border:1px solid var(--line); border-radius:16px; box-shadow:0 12px 40px rgba(0,0,0,.45);
+    display:flex; flex-direction:column; gap:.7rem; padding:1rem; overflow:auto; }
+  .sc-calls-head { display:flex; align-items:center; gap:.6rem; }
+  .sc-calls-head h2 { margin:0; font-size:1.25rem; flex:1; }
+  .sc-calls-head a { color:var(--accent); font-size:.9rem; }
+  .sc-x { border:0; background:var(--panel2); border-radius:10px; width:44px; height:44px; font-size:1.2rem; }
+  .sc-calls-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:.55rem; }
+  .sc-calls-grid button { min-height:56px; border:0; border-radius:12px; background:var(--accent); color:var(--bg); font-weight:700; font-size:1.05rem; padding:.4rem .6rem; }
+  .sc-calls-grid button:disabled, .sc-calls-form button:disabled { opacity:.5; }
+  .sc-calls-form { display:flex; gap:.5rem; }
+  .sc-calls-form input { flex:1; min-width:0; min-height:48px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--fg);
+    font:inherit; font-size:1rem; padding:.4rem .7rem; -webkit-user-select:text; user-select:text; }
+  .sc-calls-form button, .sc-clear { min-height:48px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); font-weight:700; padding:.3rem .9rem; }
+  .sc-clear { border-color:var(--bad); color:var(--bad); }
+  .sc-calls-on { font-size:.95rem; color:var(--muted); } .sc-calls-on b { color:var(--fg); }
+  .sc-calls-note { font-weight:600; color:var(--ok); } .sc-calls-note.bad { color:var(--bad); }
+  .sc-calls h3 { margin:.3rem 0 0; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
+  .sc-calls ul { list-style:none; margin:0; padding:0; font-size:.95rem; }
+  .sc-calls li { display:flex; gap:.7rem; padding:.35rem 0; border-bottom:1px solid var(--line); }
+  .sc-calls li span:first-child { color:var(--muted); white-space:nowrap; }
+  .sc-calls-none { color:var(--muted); }
+
   /* portrait / phones: stack, and let it scroll rather than crush */
   @media (max-width: 760px), (orientation: portrait) {
     body { overflow:auto; height:auto; min-height:100dvh; }
@@ -105,6 +137,7 @@
     .sc-bottom { position:sticky; bottom:0; background:var(--bg); padding-top:.6rem; flex-wrap:wrap; }
     .sc-go { flex-basis:100%; }
     .sc-btn { flex:1; min-height:56px; }
+    .sc-calls { top:auto; bottom:0; right:0; left:0; width:auto; max-height:80dvh; border-radius:16px 16px 0 0; }
   }
   @media (max-height: 560px) and (orientation: landscape) {
     .sc-top { padding:.35rem 1rem; } .sc-main { padding:.6rem 1rem; gap:.6rem; } .sc-side { gap:.6rem; }
@@ -120,6 +153,10 @@
   <span class="sc-drift" id="scDrift" hidden></span>
   <span class="sc-clock num" id="scClock">--:--</span>
 </header>
+
+<div class="sc-call" id="scCall" role="status" aria-live="assertive" aria-label="Backstage call on the display" hidden>
+  <i aria-hidden="true">&#x1F4E3;</i><b id="scCallText"></b><small id="scCallMeta" class="num"></small>
+</div>
 
 <main class="sc-main">
   <section class="sc-panel sc-now" id="scNow" aria-live="polite">
@@ -148,6 +185,7 @@
   {% else %}
   <div class="sc-viewonly">View only · follows the show as it's called</div>
   {% endif %}
+  {% if can_call %}<button class="sc-btn small" id="scCallsBtn" type="button" title="Backstage calls (C)" aria-controls="scCalls" aria-expanded="false">Calls</button>{% endif %}
   <button class="sc-btn small" id="scTheme" type="button" title="Switch light / dark">Light</button>
   <button class="sc-btn small" id="scFs" type="button" title="Full screen (F)">Full screen</button>
   <button class="sc-btn small" id="scKeys" type="button" title="Keyboard shortcuts (?)" aria-controls="scKeysBox">Keys</button>
@@ -157,19 +195,48 @@
     {% if can_manage %}<dt><kbd>Space</kbd> <kbd>Enter</kbd> <kbd>→</kbd> <kbd>Page Down</kbd></dt><dd>Go</dd>
     <dt><kbd>U</kbd></dt><dd>Undo</dd>
     <dt><kbd>E</kbd> <kbd>E</kbd></dt><dd>End (press twice)</dd>{% endif %}
+    {% if can_call %}<dt><kbd>C</kbd></dt><dd>Backstage calls</dd>{% endif %}
     <dt><kbd>F</kbd></dt><dd>Full screen</dd>
   </dl>
   {% if can_manage %}<p>A USB foot pedal or presentation clicker works too: they send Page Down or →.</p>{% endif %}
 </div>
 <div class="sc-msg" id="scMsg" role="alert" hidden></div>
 
+{% if can_call %}
+<aside class="sc-calls" id="scCalls" role="dialog" aria-label="Backstage calls" hidden>
+  <div class="sc-calls-head">
+    <h2>Backstage calls</h2>
+    <a href="{{ url_for('backstage.display', event_id=event.id) }}" target="_blank" rel="noopener">Open display</a>
+    <button class="sc-x" id="scCallsClose" type="button" aria-label="Close backstage calls" title="Close (Esc)">&#x2715;</button>
+  </div>
+  <div class="sc-calls-on">On the display: <b id="scCallsOn"></b></div>
+  <div class="sc-calls-grid">
+    {% for p in calls.presets %}<button type="button" data-call="{{ p.key }}" title="Shows: {{ p.text }}">{{ p.label }}</button>{% endfor %}
+  </div>
+  <form class="sc-calls-form" id="scCallsForm" autocomplete="off">
+    <input name="message" maxlength="200" placeholder="Your own call, e.g. Fire curtain in" aria-label="Your own call">
+    <button type="submit">Send</button>
+  </form>
+  <button class="sc-clear" type="button" data-call="clear">Clear the display</button>
+  <div class="sc-calls-note" id="scCallsNote" role="status" hidden></div>
+  <h3>Latest calls</h3>
+  <ul id="scCallsLog"></ul>
+</aside>
+{% endif %}
+
 <script type="application/json" id="scData">{{ data|tojson }}</script>
+<script type="application/json" id="scCallsData">{{ calls|tojson }}</script>
 <script src="{{ url_for('static', filename='js/show-caller.js') }}"></script>
+<script src="{{ url_for('static', filename='js/show-calls.js') }}"></script>
 <script>
   ShowCaller.init({
     eventId: {{ event.id }},
     canManage: {{ 'true' if can_manage else 'false' }},
     data: JSON.parse(document.getElementById('scData').textContent),
   });
+  (function () {
+    const c = JSON.parse(document.getElementById('scCallsData').textContent);
+    ShowCalls.init({ eventId: {{ event.id }}, canCall: {{ 'true' if can_call else 'false' }}, presets: c.presets, state: c.state, open: c.open });
+  })();
 </script>
 </body></html>

@@ -7,18 +7,21 @@ side of the stage. It shows what's on now against its planned length, what's nex
 
 * Page  (/events/<id>/show)                     - any crew account can watch it; people who can
                                                   run the running order get Go / Next, End and Undo.
+                                                  Backstage calls are here too: everyone sees the call
+                                                  on the display; people who can give calls get a
+                                                  Calls panel (?calls=1 opens it).
 * Undo  (/events/<id>/running-order/undo, POST) - take back the last Go or End.
 
 Go, End and the polled state are the running order's own endpoints in routes/events.py, so the
 show caller and the Running order tab always agree. No lighting or sound cues here, on purpose.
 """
-from flask import Blueprint, jsonify, render_template
+from flask import Blueprint, jsonify, render_template, request
 from flask_login import login_required
 
 from decorators import crew_required
 from extensions import db
 from models import CrewRunItem, Event
-from routes.events import ApiError, is_manager, manager_required
+from routes.events import ApiError, can_edit_event, is_manager, manager_required
 from services import running_order
 
 show_caller_bp = Blueprint('show_caller', __name__)
@@ -46,8 +49,16 @@ def undo_last(event_id: int) -> bool:
 @crew_required
 def show(event_id):
     event = Event.query.get_or_404(event_id)
+    from routes.backstage import STANDARD_CALLS, state_for
     data = running_order.to_json(running_order.plan(event))
-    return render_template('crew/show_caller.html', event=event, data=data, can_manage=is_manager())
+    can_call = can_edit_event(event)
+    calls = {
+        'state': state_for(event, with_log=can_call),
+        'presets': [{'key': k, 'label': v[0], 'text': v[1]} for k, v in STANDARD_CALLS.items()],
+        'open': can_call and request.args.get('calls') == '1',
+    }
+    return render_template('crew/show_caller.html', event=event, data=data, can_manage=is_manager(),
+                           can_call=can_call, calls=calls)
 
 
 @show_caller_bp.route('/events/<int:event_id>/running-order/undo', methods=['POST'])

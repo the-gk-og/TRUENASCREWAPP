@@ -41,7 +41,7 @@ def test_every_topic_renders_with_working_links(app, alice):
 
 def test_covers_the_main_features(app, alice):
     text = ' '.join(alice.get(f'/help/{t.slug}').get_data(as_text=True) for t in TOPICS)
-    for phrase in ('Import spreadsheet', 'Word', 'Offer swap', 'Take this shift', 'Call desk',
+    for phrase in ('Import spreadsheet', 'Word', 'Offer swap', 'Take this shift', 'Give calls',
                    'Backstage display', 'Start the show', 'Equipment needed', 'Performers',
                    'Held for the event', 'Print contents label', 'Report a fault', 'shopping list',
                    'Scan badge', 'pairing code', 'Send a test', 'Add to Apple / Outlook', 'Call sheet',

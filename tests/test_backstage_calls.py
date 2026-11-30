@@ -40,7 +40,9 @@ def test_permissions_and_validation(app, admin, alice):
     r = alice.get(f'/events/{eid}/calls')
     assert r.status_code == 302 and r.headers['Location'].endswith(f'/events/{eid}/calls/display')
     assert alice.get(f'/events/{eid}/calls/display').status_code == 200
-    assert admin.get(f'/events/{eid}/calls').status_code == 200
+    # The call desk lives in the show caller now
+    r = admin.get(f'/events/{eid}/calls')
+    assert r.status_code == 302 and r.headers['Location'].endswith(f'/events/{eid}/show?calls=1')
     # Logged out: no access.
     anon = app.test_client()
     assert anon.get(f'/events/{eid}/calls/state').status_code in (302, 401)
@@ -59,6 +61,18 @@ def test_next_time_uses_labeled_times(app, admin):
 def test_event_page_links(app, admin, alice):
     eid = future_event(admin)
     html = admin.get(f'/events/{eid}').get_data(as_text=True)
-    assert f'/events/{eid}/calls' in html and f'/events/{eid}/calls/display' in html
+    assert f'/events/{eid}/show?calls=1' in html and f'/events/{eid}/calls/display' in html
     html = alice.get(f'/events/{eid}').get_data(as_text=True)
-    assert f'/events/{eid}/calls/display' in html and 'Call desk' not in html
+    assert f'/events/{eid}/calls/display' in html and 'Give calls' not in html
+
+
+def test_show_caller_has_the_calls(app, admin, alice):
+    eid = future_event(admin)
+    admin.post(f'/events/{eid}/calls', json={'kind': 'five'})
+    html = admin.get(f'/events/{eid}/show?calls=1').get_data(as_text=True)
+    assert 'id="scCalls"' in html and 'data-call="beginners"' in html and 'Five minutes, please' in html
+    assert '"open": true' in html
+    # Crew see the call on the display, but get no Calls panel
+    html = alice.get(f'/events/{eid}/show?calls=1').get_data(as_text=True)
+    assert 'id="scCall"' in html and 'Five minutes, please' in html
+    assert 'id="scCalls"' not in html and '"open": false' in html
