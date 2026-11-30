@@ -85,6 +85,12 @@
   .sc-btn:disabled { opacity:.4; cursor:default; }
   .sc-btn.arm { background:var(--bad); color:#fff; border-color:var(--bad); }
   .sc-btn.small { min-width:0; font-size:clamp(.85rem,1.4vw,1rem); font-weight:600; }
+  .sc-keys { position:fixed; right:1.1rem; bottom:calc(clamp(64px,13vh,110px) + 1.6rem); background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; padding:.8rem 1rem; max-width:min(92vw,420px); box-shadow:0 8px 30px rgba(0,0,0,.35); font-size:.95rem; z-index:5; }
+  .sc-keys dl { display:grid; grid-template-columns:auto 1fr; gap:.45rem 1rem; margin:0; align-items:center; }
+  .sc-keys dt { margin:0; } .sc-keys dd { margin:0; color:var(--muted); white-space:nowrap; }
+  .sc-keys kbd { display:inline-block; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:.05rem .4rem; font:inherit; font-size:.85em; background:var(--panel2); }
+  .sc-keys p { margin:.7rem 0 0; color:var(--muted); font-size:.85rem; }
   .sc-viewonly { flex:1; display:flex; align-items:center; color:var(--muted); font-size:clamp(.95rem,1.6vw,1.15rem); }
   .sc-msg { position:fixed; left:50%; bottom:calc(clamp(64px,13vh,110px) + 2rem); transform:translateX(-50%); background:var(--bad); color:#fff;
     padding:.6rem 1.1rem; border-radius:10px; font-weight:600; font-size:1.1rem; max-width:90vw; }
@@ -136,15 +142,25 @@
 
 <footer class="sc-bottom">
   {% if can_manage %}
-  <button class="sc-go" id="scGo" type="button" title="Start the next item (Space, Enter or Page Down)"><span>Go</span></button>
-  <button class="sc-btn" id="scEnd" type="button" title="End what's on now">End</button>
-  <button class="sc-btn" id="scUndo" type="button" title="Take back the last Go or End (Ctrl+Z)">Undo</button>
+  <button class="sc-go" id="scGo" type="button" title="Start the next item (Space, Enter, → or Page Down)"><span>Go</span></button>
+  <button class="sc-btn" id="scEnd" type="button" title="End what's on now (E, twice)">End</button>
+  <button class="sc-btn" id="scUndo" type="button" title="Take back the last Go or End (U)">Undo</button>
   {% else %}
   <div class="sc-viewonly">View only · follows the show as it's called</div>
   {% endif %}
   <button class="sc-btn small" id="scTheme" type="button" title="Switch light / dark">Light</button>
-  <button class="sc-btn small" id="scFs" type="button" title="Full screen">Full screen</button>
+  <button class="sc-btn small" id="scFs" type="button" title="Full screen (F)">Full screen</button>
+  <button class="sc-btn small" id="scKeys" type="button" title="Keyboard shortcuts (?)" aria-controls="scKeysBox">Keys</button>
 </footer>
+<div class="sc-keys" id="scKeysBox" role="note" aria-label="Keyboard shortcuts" hidden>
+  <dl>
+    {% if can_manage %}<dt><kbd>Space</kbd> <kbd>Enter</kbd> <kbd>→</kbd> <kbd>Page Down</kbd></dt><dd>Go</dd>
+    <dt><kbd>U</kbd></dt><dd>Undo</dd>
+    <dt><kbd>E</kbd> <kbd>E</kbd></dt><dd>End (press twice)</dd>{% endif %}
+    <dt><kbd>F</kbd></dt><dd>Full screen</dd>
+  </dl>
+  {% if can_manage %}<p>A USB foot pedal or presentation clicker works too: they send Page Down or →.</p>{% endif %}
+</div>
 <div class="sc-msg" id="scMsg" role="alert" hidden></div>
 
 <script type="application/json" id="scData">{{ data|tojson }}</script>

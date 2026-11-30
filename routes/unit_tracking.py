@@ -954,6 +954,42 @@ def _unit_url(u):
     return url_for('equipment.equipment_detail', id=u.equipment_id, unit=u.id) + f'#unit-{u.id}'
 
 
+def running_order_hits(words, limit=8):
+    """Acts and songs whose title, performers or equipment hold every word.
+
+    A student's name finds the acts they are in; "bass amp" finds the acts that need one.
+    The meta line says which event, and quotes the performer / kit line that matched.
+    Same visibility as event results: any crew member can open any event.
+    """
+    from flask import url_for
+    from models import CrewRunItem
+    cols = (CrewRunItem.title, CrewRunItem.performers, CrewRunItem.equipment)
+    rows = (CrewRunItem.query.join(Event, CrewRunItem.event_id == Event.id)
+            .filter(db.or_(*[db.func.lower(c).contains(words[0]) for c in cols]))
+            .order_by(Event.event_date.desc(), CrewRunItem.id).limit(300).all())
+    hits = []
+    for r in rows:
+        hay = ' '.join(f or '' for f in (r.title, r.performers, r.equipment)).lower()
+        if not all(w in hay for w in words):
+            continue
+        ev = r.event
+        title = f'{r.title} · in {r.parent.title}' if r.parent else r.title
+        meta = [ev.title]
+        if ev.event_date:
+            meta.append(ev.event_date.strftime('%d %b %Y'))
+        # Quote the lines that matched, so you can see why it's here
+        for label, text in (('With', r.performers), ('Needs', r.equipment)):
+            found = [ln.strip() for ln in (text or '').splitlines()
+                     if ln.strip() and any(w in ln.lower() for w in words)]
+            if found:
+                meta.append(f"{label} {', '.join(found[:3])}")
+        hits.append({'title': title, 'meta': ' · '.join(meta),
+                     'url': url_for('events.event_detail', id=ev.id, ro=r.id) + '#run'})
+        if len(hits) >= limit:
+            break
+    return hits
+
+
 @unit_tracking_bp.route('/api/search')
 @login_required
 @crew_required
@@ -1003,6 +1039,10 @@ def global_search():
              'meta': ' · '.join(x for x in (e.event_date.strftime('%d %b %Y') if e.event_date else '',
                                             e.location) if x),
              'url': url_for('events.event_detail', id=e.id)} for e in events[:6]]})
+
+    acts = running_order_hits(words)
+    if acts:
+        groups.append({'label': 'Running order', 'hits': acts})
     resp = jsonify({'groups': groups})
     resp.headers['Cache-Control'] = 'no-store'
     return resp

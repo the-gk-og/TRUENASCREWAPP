@@ -400,3 +400,10 @@
 .sw-progress { height:6px; border-radius:999px; background:var(--bg-nav-hover); overflow:hidden; margin:-.25rem 0 .9rem; }
 .sw-progress > span { display:block; height:100%; width:0; background:var(--primary); transition:width .25s ease; }
 .sw-shift-tasks { display:inline-flex; align-items:center; gap:.4rem; margin-top:.35rem; }
+
+/* Previous / next event, on the line with the back links */
+.ev-adjacent { float:right; display:flex; gap:.35rem; margin-top:-.3rem; }
+.ev-adjacent .btn i { margin:0 .1rem; }
+/* An act or song opened from search: flash it so it's easy to spot */
+.ro-found { animation:ro-found 2.4s ease-out 1; border-radius:8px; }
+@keyframes ro-found { 0%, 40% { background:var(--primary-light, rgba(80,120,255,.22)); box-shadow:0 0 0 2px var(--primary); } 100% { background:transparent; box-shadow:0 0 0 0 transparent; } }

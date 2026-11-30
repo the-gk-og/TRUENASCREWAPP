@@ -344,6 +344,21 @@ def _gear_warnings(event):
     return None if _event_is_archived(event) else event_gear_warnings(event)
 
 
+def adjacent_events(event):
+    """The events just before and after this one by start time (ties broken by id).
+
+    Every crew member can open every event, so no filtering beyond that.
+    """
+    if event.event_date is None:
+        return None, None
+    d, i = event.event_date, event.id
+    prev = (Event.query.filter(or_(Event.event_date < d, (Event.event_date == d) & (Event.id < i)))
+            .order_by(Event.event_date.desc(), Event.id.desc()).first())
+    nxt = (Event.query.filter(or_(Event.event_date > d, (Event.event_date == d) & (Event.id > i)))
+           .order_by(Event.event_date, Event.id).first())
+    return prev, nxt
+
+
 @events_bp.route('/events/<int:id>', methods=['GET'])
 @login_required
 @crew_required
@@ -432,6 +447,7 @@ def event_detail(id):
         assignable=assignable, can_manage=manager, can_edit=can_edit_event(event),
         series_count=len(series_members(event, 'all')),
         is_series=is_series(event), end=event_end(event), fmt_range=fmt_range,
+        adjacent=adjacent_events(event),
     )
 
 

@@ -11,6 +11,14 @@
 {% block content %}
 <a class="sw-back" href="{{ url_for('calendar.calendar') }}">← Calendar</a>
 <a class="sw-back" href="{{ url_for('events.events_list') }}" style="margin-left:1rem">All events</a>
+{% set prev_ev, next_ev = adjacent %}
+<nav class="ev-adjacent" aria-label="Previous and next event">
+  {% for e, dir, key in [(prev_ev, 'Previous', '['), (next_ev, 'Next', ']')] %}{% if e %}
+  <a class="btn btn-sm btn-ghost" href="{{ url_for('events.event_detail', id=e.id) }}" data-adjacent="{{ key }}"
+     title="{{ dir }} event: {{ e.title }}, {{ e.event_date.strftime('%a %d %b %Y') }} (press {{ key }})"
+     aria-label="{{ dir }} event: {{ e.title }}, {{ e.event_date.strftime('%a %d %b %Y') }}">{% if dir == 'Previous' %}<i class="fas fa-chevron-left"></i>{{ dir }}{% else %}{{ dir }}<i class="fas fa-chevron-right"></i>{% endif %}</a>
+  {% endif %}{% endfor %}
+</nav>
 
 <div class="sw-page-head">
   <div>
@@ -324,6 +332,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/changeovers.css') }}">
 <script src="{{ url_for('static', filename='js/changeovers.js') }}"></script>
 <script src="{{ url_for('static', filename='js/input-list.js') }}"></script>
+<script src="{{ url_for('static', filename='js/event-nav.js') }}"></script>
 <script>
 const D = JSON.parse(document.getElementById('page-data').textContent);
 const EV = D.event;

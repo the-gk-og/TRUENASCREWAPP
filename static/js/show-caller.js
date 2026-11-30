@@ -360,6 +360,25 @@
     try { localStorage.setItem('sw-show-theme', t); } catch (e) { /* private mode */ }
   }
 
+  function toggleFullscreen() {
+    if (!document.documentElement.requestFullscreen) return;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+  const keysBox = () => $('scKeysBox');
+  // key -> what it does; manage = only for people who can call the show
+  const KEYS = {
+    ' ': { manage: true, fn: () => goNext() },
+    Enter: { manage: true, fn: () => goNext() },
+    ArrowRight: { manage: true, fn: () => goNext() },
+    PageDown: { manage: true, fn: () => goNext() },
+    u: { manage: true, fn: () => { if (P.started && !busy) act('/undo', {}); } },
+    e: { manage: true, fn: () => { if (P.live && !busy) end(); } },      // press twice, same as tapping End twice
+    f: { manage: false, fn: toggleFullscreen },
+    '?': { manage: false, fn: () => { keysBox().hidden = !keysBox().hidden; } },
+    Escape: { manage: false, fn: () => { keysBox().hidden = true; } },
+  };
+
   SC.init = function (cfg) {
     CFG = cfg;
     let saved = null;
@@ -371,24 +390,31 @@
       $('scGo').addEventListener('click', goNext);
       $('scEnd').addEventListener('click', end);
       $('scUndo').addEventListener('click', () => act('/undo', {}));
-      document.addEventListener('keydown', (e) => {
-        if (e.target.closest('input, textarea, select')) return;
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); act('/undo', {}); return; }
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-        // Space / Enter / Page Down / Right arrow: what a presenter clicker sends
-        if ([' ', 'Enter', 'PageDown', 'ArrowRight'].includes(e.key)) {
-          e.preventDefault();
-          if (!e.repeat) goNext();
-        }
-      });
     }
+    // Keys (and USB foot pedals / presenter clickers, which send Page Down or the right arrow).
+    // Held keys don't repeat, and nothing fires while typing in a field.
+    document.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (t && (t.isContentEditable || (t.closest && t.closest('input, textarea, select')))) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+        if (!cfg.canManage) return;
+        e.preventDefault();
+        if (!e.repeat) KEYS.u.fn();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const run = KEYS[k];
+      if (!run || (run.manage && !cfg.canManage)) return;
+      e.preventDefault();
+      if (!e.repeat) run.fn();
+    });
+    $('scKeys').addEventListener('click', (e) => { e.stopPropagation(); keysBox().hidden = !keysBox().hidden; });
+    document.addEventListener('click', (e) => { if (!keysBox().contains(e.target)) keysBox().hidden = true; });
     $('scTheme').addEventListener('click', () => theme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
     const fs = $('scFs');
     if (!document.documentElement.requestFullscreen) fs.hidden = true;
-    fs.addEventListener('click', () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen().catch(() => {});
-    });
+    fs.addEventListener('click', toggleFullscreen);
     document.addEventListener('fullscreenchange', () => {
       fs.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
     });
