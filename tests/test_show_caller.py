@@ -21,10 +21,15 @@ def test_page_for_managers_and_viewers(app, admin, alice):
     html = page.data.decode()
     assert 'Spring Concert' in html and 'show-caller.js' in html and 'The Openers' in html   # data rides along
     assert 'id="scGo"' in html and 'id="scUndo"' in html and 'id="scEnd"' in html
+    for nav in ('id="scBack"', 'id="scSkip"', 'id="scGoto"', 'id="scGotoBox"'):   # back / skip / go to
+        assert nav in html
     assert 'cue' not in html.lower()                         # no lighting / sound cues
 
     view = alice.get(f'/events/{eid}/show').data.decode()   # crew who can't run it: read-only
     assert 'The Openers' in view and 'id="scGo"' not in view and 'View only' in view
+    assert 'id="scBack"' not in view and 'id="scGoto"' not in view
+    display = admin.get(f'/events/{eid}/calls/display').data.decode()      # the backstage display: no buttons
+    assert 'id="scBack"' not in display and 'id="scSkip"' not in display and 'id="scGotoBox"' not in display
 
     # The Running order tab links to it
     assert f'/events/{eid}/show' in admin.get(f'/events/{eid}').data.decode()

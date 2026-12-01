@@ -164,6 +164,29 @@
   .has-call .sc-left { font-size:clamp(2.6rem,8vw,6.5rem); }
   .has-call .sc-who, .has-call .sc-needs { -webkit-line-clamp:1; }
 
+  /* ---- Back / Skip and Go to */
+  .sc-nav { display:flex; flex-direction:column; gap:.4rem; }
+  .sc-nav .sc-btn { flex:1; min-width:clamp(84px,9vw,120px); border-radius:12px; font-size:clamp(.9rem,1.5vw,1.1rem); padding:.2rem .7rem; }
+  .sc-step span { font-size:.8em; }
+  .sc-goto { position:fixed; inset:0; z-index:8; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:1rem; }
+  .sc-goto-card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); width:min(640px,100%); max-height:100%;
+    display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .sc-goto-head { display:flex; align-items:center; gap:.8rem; padding:.9rem 1rem; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .sc-goto-head h2 { margin:0; font-size:1.3rem; }
+  .sc-goto-head span { color:var(--muted); font-size:.92rem; flex:1; }
+  .sc-x { border:0; background:var(--panel2); border-radius:12px; width:48px; height:48px; font-size:1.2rem; flex:none; }
+  .sc-goto-list { list-style:none; margin:0; padding:.4rem; overflow:auto; }
+  .sc-goto-row { width:100%; display:flex; align-items:center; gap:.8rem; text-align:left; border:0; background:transparent; border-radius:10px;
+    min-height:52px; padding:.4rem .7rem; font-size:1.05rem; }
+  .sc-goto-row:hover { background:var(--panel2); }
+  .sc-goto-row .n { color:var(--muted); min-width:2.2em; font-weight:700; }
+  .sc-goto-row .t { flex:1; min-width:0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sc-goto-row .m { color:var(--muted); font-size:.85rem; white-space:nowrap; }
+  .sc-goto-row.song { padding-left:2.2rem; font-size:.98rem; } .sc-goto-row.song .t { font-weight:550; }
+  .sc-goto-row.done .t { color:var(--muted); }
+  .sc-goto-row.on { box-shadow:inset 3px 0 0 var(--ok); } .sc-goto-row.on .m { color:var(--ok); font-weight:700; }
+  .sc-goto-row.armed { background:var(--go); color:#fff; } .sc-goto-row.armed .m, .sc-goto-row.armed .n { color:#fff; font-weight:800; }
+
   /* ---- backstage display: no buttons; the call is the biggest thing on screen */
   .is-display .sc-call { padding:1.2rem 1.6rem; }
   .is-display .sc-call-icon { font-size:clamp(2rem,4vw,3.5rem); }
@@ -187,7 +210,8 @@
     .sc-bottom { position:sticky; bottom:0; background:var(--bg); padding:.6rem 0 0; flex-wrap:wrap; }
     .sc-go { flex-basis:100%; }
     .sc-btn { flex:1; min-height:56px; }
-    .sc-tools { flex-direction:row; flex-basis:100%; }
+    .sc-tools, .sc-nav { flex-direction:row; flex-basis:100%; }
+    .sc-nav .sc-btn { min-height:52px; }
     .sc-tools .sc-btn { min-height:44px; }
   }
   @media (max-height: 560px) and (orientation: landscape) {
@@ -278,9 +302,16 @@
 {% else %}
 <footer class="sc-bottom">
   {% if can_manage %}
+  <div class="sc-nav">
+    <button class="sc-btn sc-step" id="scBack" type="button" aria-label="Back"><span aria-hidden="true">&#x25C0;</span> Back</button>
+    <button class="sc-btn sc-step" id="scSkip" type="button" aria-label="Skip the next item">Skip <span aria-hidden="true">&#x25B6;</span></button>
+  </div>
   <button class="sc-go" id="scGo" type="button" title="Start the next item (Space, Enter, → or Page Down)"><span>Go</span></button>
+  <div class="sc-nav">
+    <button class="sc-btn" id="scGoto" type="button" title="Jump to any act or song (G)" aria-haspopup="dialog" aria-controls="scGotoBox">Go to…</button>
+    <button class="sc-btn" id="scUndo" type="button" title="Take back the last Go or End (U)">Undo</button>
+  </div>
   <button class="sc-btn" id="scEnd" type="button" title="End what's on now (E, twice)">End</button>
-  <button class="sc-btn" id="scUndo" type="button" title="Take back the last Go or End (U)">Undo</button>
   {% else %}
   <div class="sc-viewonly">View only · follows the show as it's called</div>
   {% endif %}
@@ -293,6 +324,9 @@
 <div class="sc-keys" id="scKeysBox" role="note" aria-label="Keyboard shortcuts" hidden>
   <dl>
     {% if can_manage %}<dt><kbd>Space</kbd> <kbd>Enter</kbd> <kbd>→</kbd> <kbd>Page Down</kbd></dt><dd>Go</dd>
+    <dt><kbd>←</kbd> <kbd>Page Up</kbd></dt><dd>Back</dd>
+    <dt><kbd>S</kbd></dt><dd>Skip the next item</dd>
+    <dt><kbd>G</kbd></dt><dd>Go to an act or song</dd>
     <dt><kbd>U</kbd></dt><dd>Undo</dd>
     <dt><kbd>E</kbd> <kbd>E</kbd></dt><dd>End (press twice)</dd>{% endif %}
     <dt><kbd>N</kbd>{% if can_call %} <kbd>C</kbd>{% endif %} <kbd>H</kbd></dt><dd>Up next{% if can_call %} / Calls{% endif %} / History</dd>
@@ -302,6 +336,19 @@
 </div>
 {% endif %}
 <div class="sc-msg" id="scMsg" role="alert" hidden></div>
+
+{% if can_manage %}
+<div class="sc-goto" id="scGotoBox" role="dialog" aria-modal="true" aria-labelledby="scGotoTitle" hidden>
+  <div class="sc-goto-card">
+    <div class="sc-goto-head">
+      <h2 id="scGotoTitle">Go to</h2>
+      <span>Tap an act or song, then tap again to start it.</span>
+      <button class="sc-x" id="scGotoClose" type="button" aria-label="Close" title="Close (Esc)">&#x2715;</button>
+    </div>
+    <ul class="sc-goto-list" id="scGotoList"></ul>
+  </div>
+</div>
+{% endif %}
 
 <script type="application/json" id="scData">{{ data|tojson }}</script>
 <script type="application/json" id="scCallsData">{{ calls|tojson }}</script>

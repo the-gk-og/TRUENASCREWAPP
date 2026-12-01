@@ -325,7 +325,83 @@
     go.firstElementChild.textContent = t;
     $('scEnd').disabled = busy || !P.live;
     $('scUndo').disabled = busy || !P.started;
+    const back = backTarget(), skip = skipTarget();
+    $('scBack').disabled = busy || !back;
+    $('scBack').title = back ? `Back: start ${back.title} again (\u2190 or Page Up)` : 'Nothing to go back to';
+    $('scSkip').disabled = busy || !skip;
+    $('scSkip').title = skip ? `Skip ${byId(P.next_id).title} and start ${skip.title} (S)` : 'Nothing to skip to';
+    $('scGoto').disabled = busy || !P.acts.length;
     if (!P.live) disarm();
+  }
+
+  /* ---------------------------------------------------------------- back / skip / go to */
+  // Back and Skip step through the same order as Go: each act, then its songs.
+  function where() {                    // the row on now, else the last one that ran
+    const f = flat();
+    let i = f.findIndex((x) => x.id === P.current_id);
+    if (i < 0) f.forEach((x, n) => { if (x.started_at) i = n; });
+    return { f, i };
+  }
+  function backTarget() {
+    const { f, i } = where();
+    return i > 0 ? f[i - 1] : null;
+  }
+  function skipTarget() {
+    const f = flat(), n = f.findIndex((x) => x.id === P.next_id);
+    return n >= 0 && n + 1 < f.length ? f[n + 1] : null;
+  }
+  function jump(row) {                  // start this row now (the same double-tap guard as Go)
+    const now = Date.now();
+    if (!row || busy || now - lastGo < 1200) return;
+    lastGo = now;
+    act('/go', { item_id: row.id });
+  }
+
+  // Go to: every act and song; tap one, then tap again to start it
+  let armedRow = null;
+  function gotoBox() { return $('scGotoBox'); }
+  function openGoto() {
+    const box = gotoBox(), ul = $('scGotoList');
+    ul.textContent = '';
+    armedRow = null;
+    const f = flat(), cur = P.current_id;
+    f.forEach((row) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `sc-goto-row${row.parent_id ? ' song' : ''}${row.id === cur ? ' on' : ''}${row.started_at && !row.live ? ' done' : ''}`;
+      b.dataset.id = row.id;
+      const n = document.createElement('span'); n.className = 'n num'; n.textContent = row.parent_id ? `${row.n}.` : row.n;
+      const t = document.createElement('span'); t.className = 't'; t.textContent = row.title;
+      const m = document.createElement('span'); m.className = 'm';
+      m.textContent = row.id === cur ? 'On now' : row.id === P.next_id ? 'Next' : (P.timed && row.planned ? clock(row.planned) : '');
+      b.append(n, t, m);
+      b.addEventListener('click', () => {
+        if (armedRow !== row.id) {                           // first tap: ask to confirm on the row itself
+          ul.querySelectorAll('.armed').forEach((x) => { x.classList.remove('armed'); x.querySelector('.m').textContent = x.dataset.m; });
+          armedRow = row.id;
+          b.dataset.m = m.textContent;
+          b.classList.add('armed');
+          m.textContent = 'Tap again to start';
+          return;
+        }
+        closeGoto();
+        lastGo = 0;                                          // a deliberate jump: not a double tap
+        jump(row);
+      });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    box.hidden = false;
+    const focus = ul.querySelector('.on') || ul.querySelector(`[data-id="${P.next_id}"]`) || ul.querySelector('button');
+    if (focus) { focus.scrollIntoView({ block: 'center' }); focus.focus(); }
+  }
+  function closeGoto() {
+    const box = gotoBox();
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    armedRow = null;
+    $('scGoto').focus();
   }
   function goNext() {
     const now = Date.now();
@@ -376,11 +452,15 @@
     Enter: { manage: true, fn: () => goNext() },
     ArrowRight: { manage: true, fn: () => goNext() },
     PageDown: { manage: true, fn: () => goNext() },
+    ArrowLeft: { manage: true, fn: () => jump(backTarget()) },       // a clicker's back button
+    PageUp: { manage: true, fn: () => jump(backTarget()) },
+    s: { manage: true, fn: () => jump(skipTarget()) },
+    g: { manage: true, fn: () => { if (gotoBox().hidden) openGoto(); else closeGoto(); } },
     u: { manage: true, fn: () => { if (P.started && !busy) act('/undo', {}); } },
     e: { manage: true, fn: () => { if (P.live && !busy) end(); } },      // press twice, same as tapping End twice
     f: { manage: false, fn: toggleFullscreen },
     '?': { manage: false, fn: () => { keysBox().hidden = !keysBox().hidden; } },
-    Escape: { manage: false, fn: () => { keysBox().hidden = true; } },
+    Escape: { manage: false, fn: () => { keysBox().hidden = true; closeGoto(); } },
   };
 
   SC.init = function (cfg) {
@@ -395,6 +475,11 @@
       $('scGo').addEventListener('click', goNext);
       $('scEnd').addEventListener('click', end);
       $('scUndo').addEventListener('click', () => act('/undo', {}));
+      $('scBack').addEventListener('click', () => jump(backTarget()));
+      $('scSkip').addEventListener('click', () => jump(skipTarget()));
+      $('scGoto').addEventListener('click', (e) => { e.stopPropagation(); openGoto(); });
+      $('scGotoClose').addEventListener('click', closeGoto);
+      gotoBox().addEventListener('click', (e) => { if (e.target === gotoBox()) closeGoto(); });   // the backdrop
     }
     // Keys (and USB foot pedals / presenter clickers, which send Page Down or the right arrow).
     // Held keys don't repeat, and nothing fires while typing in a field.
@@ -409,6 +494,8 @@
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      // While Go to is open, keys work the list (Space / Enter press the row): only Esc and G close it
+      if (gotoBox() && !gotoBox().hidden && k !== 'Escape' && k !== 'g') return;
       const run = KEYS[k];
       if (!run || (run.manage && !cfg.canManage)) return;
       e.preventDefault();
