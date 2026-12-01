@@ -2,12 +2,14 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    SHOWWISE_TIMEZONE=Australia/Sydney \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
 
-# A font for PDFs that can print accented and non-Latin names
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core \
+# A font for PDFs that can print accented and non-Latin names, and timezone data so the
+# venue clock is right (SHOWWISE_TIMEZONE, default Australia/Sydney; see venue_time.py)
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core tzdata \
     && apt-get clean && find /var/lib/apt/lists -type f -delete
 
 COPY requirements.txt ./

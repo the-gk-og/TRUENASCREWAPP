@@ -3,6 +3,10 @@ app.py
 ======
 ShowWise — Flask application factory.
 """
+# First, before anything reads the clock: run on the venue's timezone (see venue_time.py)
+from venue_time import use_venue_timezone
+use_venue_timezone()
+
 from flask import Flask, render_template, request
 import os
 import atexit
