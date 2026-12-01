@@ -8,7 +8,7 @@ for a backstage TV or tablet.
                                              with its Calls panel (standard calls, custom text,
                                              the call log).  Only people who can manage the event
                                              (admins, the event's creator).
-* Display    (/events/<id>/calls/display)  - the current call, large, with a clock and a
+* Display    (/events/<id>/calls/display)  - the show screen without buttons (see routes/show_caller.py): the call, large, with a clock and a
                                              countdown to the event's next time.  Any logged-in
                                              crew account, so a kiosk login works.
 * State      (/events/<id>/calls/state)    - JSON the display polls every couple of seconds.
@@ -17,9 +17,9 @@ The app runs on a couple of synchronous gunicorn workers, so the display polls a
 endpoint instead of holding a server-sent-events connection open per screen.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from flask import Blueprint, jsonify, redirect, render_template, url_for
+from flask import Blueprint, jsonify, redirect, url_for
 from flask_login import current_user, login_required
 
 from decorators import crew_required
@@ -42,6 +42,9 @@ STANDARD_CALLS = {
 }
 MAX_MESSAGE = 200
 LOG_LIMIT = 50
+# How long a call stays on the screens before it clears itself (minutes; 0 = until cleared)
+STAY_CHOICES = (2, 5, 10, 0)
+DEFAULT_STAY = 5
 
 
 def next_time(event: Event, now: datetime) -> dict | None:
@@ -56,7 +59,8 @@ def next_time(event: Event, now: datetime) -> dict | None:
 
 def serialize_call(c: BackstageCall) -> dict:
     return {'id': c.id, 'kind': c.kind, 'message': c.message,
-            'sent_by': name_for(c.sent_by), 'sent_at': c.sent_at.isoformat(timespec='seconds')}
+            'sent_by': name_for(c.sent_by), 'sent_at': c.sent_at.isoformat(timespec='seconds'),
+            'clear_at': c.clear_at.isoformat(timespec='seconds') if c.clear_at else None}
 
 
 def current_call(event: Event) -> BackstageCall | None:
@@ -64,16 +68,23 @@ def current_call(event: Event) -> BackstageCall | None:
             .order_by(BackstageCall.id.desc()).first())
 
 
-def state_for(event: Event, with_log: bool = False) -> dict:
+def on_screen(call: BackstageCall | None, now: datetime) -> bool:
+    """Is this (newest) call still up? Not a Clear, and not past the time it clears itself."""
+    return bool(call and call.kind != 'clear' and (call.clear_at is None or call.clear_at > now))
+
+
+def state_for(event: Event, with_log: bool = True) -> dict:
+    """What the show caller and the backstage display show: the call that's up (if any) and the
+    call history, which every crew member can see."""
     now = datetime.now()
     latest = current_call(event)
     state = {
         'event': {'id': event.id, 'title': event.title},
-        'now': now.isoformat(timespec='seconds'),
+        'now': now.isoformat(timespec='milliseconds'),
         'next': next_time(event, now),
-        # The display only cares about the newest row; 'clear' blanks it.
+        # The screens only care about the newest row; 'clear' (or its time running out) blanks them.
         'last_id': latest.id if latest else 0,
-        'call': serialize_call(latest) if latest and latest.kind != 'clear' else None,
+        'call': serialize_call(latest) if on_screen(latest, now) else None,
     }
     if with_log:
         rows = (BackstageCall.query.filter_by(event_id=event.id)
@@ -107,8 +118,9 @@ def call_desk(event_id):
 @login_required
 @crew_required
 def display(event_id):
-    event = Event.query.get_or_404(event_id)
-    return render_template('crew/backstage_display.html', event=event, state=state_for(event))
+    """The backstage display: the show caller's screen without any buttons, for a TV or tablet."""
+    from routes.show_caller import render_screen
+    return render_screen(Event.query.get_or_404(event_id), display=True)
 
 
 # ---------------------------------------------------------------------------
@@ -120,7 +132,7 @@ def display(event_id):
 @crew_required
 def call_state(event_id):
     event = Event.query.get_or_404(event_id)
-    return _no_store(jsonify(state_for(event, with_log=can_edit_event(event))))
+    return _no_store(jsonify(state_for(event)))
 
 
 @backstage_bp.route('/events/<int:event_id>/calls', methods=['POST'])
@@ -140,9 +152,17 @@ def send_call(event_id):
         message = STANDARD_CALLS[kind][1]
     else:
         raise ApiError('Unknown call')
+    try:
+        stay = int(data.get('stay', DEFAULT_STAY))
+    except (TypeError, ValueError):
+        stay = -1
+    if stay not in STAY_CHOICES:
+        raise ApiError('Choose how long the call stays up: 2, 5 or 10 minutes, or until cleared')
+    now = datetime.now()
     call = BackstageCall(event_id=event.id, kind=kind, message=message,
-                         sent_by=current_user.username, sent_at=datetime.now())
+                         sent_by=current_user.username, sent_at=now,
+                         clear_at=now + timedelta(minutes=stay) if stay and kind != 'clear' else None)
     db.session.add(call)
     db.session.commit()
     return _no_store(jsonify({'success': True, 'call': serialize_call(call),
-                              'state': state_for(event, with_log=True)}))
+                              'state': state_for(event)}))

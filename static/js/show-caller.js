@@ -12,21 +12,14 @@
   'use strict';
   const SC = (window.ShowCaller = {});
   const POLL_MS = 2000;
-  let CFG, P, offset = null, syncedAt = 0, busy = false, lastGo = 0, armTimer = null, wake = null, pollFails = 0;
+  let CFG, P, busy = false, lastGo = 0, armTimer = null, wake = null, pollFails = 0;
 
   const $ = (id) => document.getElementById(id);
   const parse = (iso) => (iso ? new Date(iso) : null);          // naive ISO = the venue's wall clock
-  const serverNow = () => Date.now() - (offset || 0);
-
-  // Keep the page's clock in step with the server's. Each answer's time is off by up to half the
-  // round trip, so only move the clock when it's clearly wrong (not on every poll, which made the
-  // countdown jump back and forth a second).
-  function sync(nowIso, sentAt) {
-    const got = Date.now(), server = parse(nowIso).getTime();
-    const rtt = sentAt ? got - sentAt : 1000;
-    const est = (sentAt ? (sentAt + got) / 2 : got) - server;
-    if (offset == null || Math.abs(est - offset) > 1000 + rtt / 2) offset = est;
-  }
+  // The room's shared clock (sw-clock.js): every show caller and backstage display agree to the
+  // fraction of a second, whatever each device's own clock says.
+  const serverNow = () => SWClock.now();
+  const sync = (nowIso) => SWClock.hint(nowIso);
 
   /* ---------------------------------------------------------------- formatting */
   function clock(iso) {
@@ -392,6 +385,7 @@
 
   SC.init = function (cfg) {
     CFG = cfg;
+    SWClock.start('/time');
     let saved = null;
     try { saved = localStorage.getItem('sw-show-theme'); } catch (e) { /* private mode */ }
     theme(saved === 'light' ? 'light' : 'dark');
@@ -440,7 +434,7 @@
     // one second at a time instead of now and then skipping or repeating one.
     (function everySecond() {
       tick();
-      setTimeout(everySecond, 1000 - (serverNow() % 1000) + 20);
+      setTimeout(everySecond, SWClock.msToNextSecond() + 15);
     })();
     setInterval(poll, POLL_MS);
   };

@@ -44,21 +44,39 @@ def undo_last(event_id: int) -> bool:
     return True
 
 
+def render_screen(event: Event, display: bool = False):
+    """The show screen. The show caller (display=False) has Go / End / Undo for people who can run
+    the running order and a Calls tab for people who can give calls; the backstage display
+    (display=True) is the same screen with no buttons, for a TV or tablet backstage."""
+    from routes.backstage import DEFAULT_STAY, STANDARD_CALLS, STAY_CHOICES, state_for
+    can_call = not display and can_edit_event(event)
+    calls = {
+        'state': state_for(event),
+        'presets': [{'key': k, 'label': v[0], 'text': v[1]} for k, v in STANDARD_CALLS.items()],
+        'stay': list(STAY_CHOICES), 'default_stay': DEFAULT_STAY,
+        'tab': 'calls' if can_call and request.args.get('calls') == '1' else 'next',
+    }
+    return render_template('crew/show_caller.html', event=event, display=display,
+                           data=running_order.to_json(running_order.plan(event)),
+                           can_manage=not display and is_manager(), can_call=can_call, calls=calls)
+
+
+@show_caller_bp.route('/time')
+@login_required
+def server_time():
+    """The venue's wall clock to the millisecond, for SWClock (static/js/sw-clock.js), so every
+    show caller and backstage display in the room shows the same time."""
+    from datetime import datetime
+    resp = jsonify({'now': datetime.now().isoformat(timespec='milliseconds')})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
 @show_caller_bp.route('/events/<int:event_id>/show')
 @login_required
 @crew_required
 def show(event_id):
-    event = Event.query.get_or_404(event_id)
-    from routes.backstage import STANDARD_CALLS, state_for
-    data = running_order.to_json(running_order.plan(event))
-    can_call = can_edit_event(event)
-    calls = {
-        'state': state_for(event, with_log=can_call),
-        'presets': [{'key': k, 'label': v[0], 'text': v[1]} for k, v in STANDARD_CALLS.items()],
-        'open': can_call and request.args.get('calls') == '1',
-    }
-    return render_template('crew/show_caller.html', event=event, data=data, can_manage=is_manager(),
-                           can_call=can_call, calls=calls)
+    return render_screen(Event.query.get_or_404(event_id))
 
 
 @show_caller_bp.route('/events/<int:event_id>/running-order/undo', methods=['POST'])

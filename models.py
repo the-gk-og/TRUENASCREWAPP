@@ -998,6 +998,8 @@ class BackstageCall(db.Model):
     message  = db.Column(db.String(200), nullable=False, default='')
     sent_by  = db.Column(db.String(80), nullable=False)
     sent_at  = db.Column(db.DateTime, nullable=False, default=datetime.now)
+    # When the call comes off the screens by itself (None: stays up until cleared or replaced)
+    clear_at = db.Column(db.DateTime)
     event = db.relationship('Event', backref=db.backref(
         'backstage_calls', cascade='all, delete-orphan', order_by='BackstageCall.id'))
 

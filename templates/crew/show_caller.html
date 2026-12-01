@@ -1,165 +1,222 @@
 <!doctype html>
-<html lang="en" data-theme="dark"><head>
+{#- The show screen, in two modes:
+    show caller  (/events/<id>/show)           side of stage: Go / End / Undo, and Calls / History tabs
+    display      (/events/<id>/calls/display)  backstage TV: the same screen with no buttons -#}
+<html lang="en" data-theme="dark" class="{{ 'is-display' if display else 'is-caller' }}"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d10">
 <meta name="robots" content="noindex">
-<title>Show · {{ event.title }}</title>
+<title>{{ 'Backstage' if display else 'Show' }} · {{ event.title }}</title>
 <style>
   :root {
-    --bg:#0b0d10; --panel:#15181d; --panel2:#1c2027; --line:#2a303a; --fg:#f4f6f9; --muted:#9aa3b2;
-    --ok:#3ecf7a; --warn:#f5b13d; --bad:#ff5a5a; --go:#1f9d55; --go-hi:#25b862; --accent:#6b9bff;
+    --bg:#0b0d10; --panel:#15181d; --panel2:#1d2128; --line:#2a303a; --fg:#f4f6f9; --muted:#9aa3b2;
+    --ok:#3ecf7a; --warn:#f5b13d; --bad:#ff5a5a; --go:#1f9d55; --go-hi:#25b862; --accent:#6b9bff; --on-accent:#0b0d10;
+    --call:#f5b13d; --on-call:#1a1200; --r:16px;
   }
   :root[data-theme="light"] {
     --bg:#f3f4f6; --panel:#ffffff; --panel2:#eef0f3; --line:#d4d8de; --fg:#0b0d10; --muted:#4b5563;
-    --ok:#137a3e; --warn:#a15c00; --bad:#c21f1f; --go:#137a3e; --go-hi:#17904a; --accent:#2457d6;
+    --ok:#137a3e; --warn:#a15c00; --bad:#c21f1f; --go:#137a3e; --go-hi:#17904a; --accent:#2457d6; --on-accent:#ffffff;
+    --call:#f5b13d; --on-call:#1a1200;
   }
+  [hidden] { display:none !important; }   /* nothing below may keep a hidden element on screen */
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  body { display:flex; flex-direction:column; height:100dvh; overflow:hidden; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  body { display:flex; flex-direction:column; height:100dvh; overflow:hidden; gap:.8rem;
+    padding:calc(env(safe-area-inset-top) + .7rem) calc(env(safe-area-inset-right) + 1rem) calc(env(safe-area-inset-bottom) + .9rem) calc(env(safe-area-inset-left) + 1rem);
     -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
   .num { font-variant-numeric:tabular-nums; }
   button { font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; }
-  button:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-
-  /* top bar */
-  .sc-top { display:flex; align-items:center; gap:1rem; padding:.6rem 1.1rem; border-bottom:1px solid var(--line); flex:none; }
-  .sc-back { color:var(--muted); text-decoration:none; font-size:1.6rem; line-height:1; padding:.2rem .5rem; border-radius:8px; }
-  .sc-back:hover { color:var(--fg); background:var(--panel2); }
-  .sc-event { font-size:clamp(1rem,1.8vw,1.35rem); font-weight:600; min-width:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sc-drift { font-size:clamp(1rem,2vw,1.5rem); font-weight:700; padding:.3rem .9rem; border-radius:999px; background:var(--panel2); white-space:nowrap; }
-  .sc-drift.ok { color:var(--ok); } .sc-drift.warn { color:var(--warn); } .sc-drift.bad { color:#fff; background:var(--bad); }
-  .sc-finish { color:var(--muted); font-size:clamp(.85rem,1.4vw,1.05rem); white-space:nowrap; }
-  .sc-clock { font-size:clamp(1.4rem,3vw,2.4rem); font-weight:700; white-space:nowrap; }
-  .sc-stale { color:var(--warn); font-weight:600; white-space:nowrap; }
-
-  /* main */
-  .sc-main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1.75fr) minmax(0,1fr); gap:1rem; padding:1rem 1.1rem; }
-  .sc-panel { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:1rem 1.25rem; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
-  .sc-label { text-transform:uppercase; letter-spacing:.08em; font-size:clamp(.8rem,1.3vw,1rem); font-weight:700; color:var(--muted); display:flex; align-items:center; gap:.5rem; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .sc-label { text-transform:uppercase; letter-spacing:.08em; font-size:clamp(.78rem,1.2vw,.95rem); font-weight:700; color:var(--muted);
+    display:flex; align-items:center; gap:.5rem; }
   .sc-label .dot { width:.7em; height:.7em; border-radius:50%; background:var(--bad); animation:pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity:.3; } }
-  .sc-now { gap:.4rem; }
+  .sc-card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); min-height:0; }
+
+  /* ---- top bar */
+  .sc-top { display:flex; align-items:center; gap:1rem; flex:none; min-height:48px; }
+  .sc-back { color:var(--muted); text-decoration:none; font-size:1.5rem; line-height:1; width:44px; height:44px; display:grid; place-items:center; border-radius:12px; flex:none; }
+  .sc-back:hover { color:var(--fg); background:var(--panel2); }
+  .sc-event { font-size:clamp(1rem,1.8vw,1.35rem); font-weight:650; min-width:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sc-event small { display:block; color:var(--muted); font-weight:500; font-size:.72em; }
+  .sc-stale { color:var(--warn); font-weight:700; white-space:nowrap; }
+  .sc-finish { color:var(--muted); font-size:clamp(.85rem,1.4vw,1.05rem); white-space:nowrap; }
+  .sc-drift { font-size:clamp(.95rem,1.8vw,1.35rem); font-weight:700; padding:.3rem .9rem; border-radius:999px; background:var(--panel2); white-space:nowrap; }
+  .sc-drift.ok { color:var(--ok); } .sc-drift.warn { color:var(--warn); } .sc-drift.bad { color:#fff; background:var(--bad); }
+  .sc-clock { font-size:clamp(1.4rem,3vw,2.4rem); font-weight:750; white-space:nowrap; }
+
+  /* ---- the call on the screens */
+  .sc-call { flex:none; display:flex; align-items:center; gap:1rem; padding:.7rem 1rem .7rem 1.2rem; border-radius:var(--r);
+    background:var(--call); color:var(--on-call); position:relative; overflow:hidden; }
+  .sc-call-icon { font-size:1.6rem; flex:none; }
+  .sc-call-body { flex:1; min-width:0; }
+  .sc-call-text { font-size:clamp(1.3rem,3vw,2.4rem); font-weight:800; line-height:1.1; overflow-wrap:anywhere; }
+  .sc-call-meta { font-size:clamp(.8rem,1.3vw,1rem); font-weight:600; opacity:.75; margin-top:.15rem; }
+  .sc-call-clear { flex:none; border:2px solid currentColor; background:transparent; border-radius:12px; min-height:48px; padding:.3rem 1rem; font-weight:800; }
+  .sc-call-clear:hover { background:rgba(0,0,0,.1); }
+  .sc-call-bar { position:absolute; left:0; bottom:0; height:4px; background:rgba(0,0,0,.35); width:0; transition:width 1s linear; }
+  .sc-call.flash { animation:callflash .9s ease-out 3; }
+  @keyframes callflash { 0% { box-shadow:0 0 0 6px color-mix(in srgb, var(--call) 60%, transparent); filter:brightness(1.25); } 100% { box-shadow:0 0 0 0 transparent; filter:none; } }
+
+  /* ---- main */
+  .sc-main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:.8rem; }
+  .sc-now { padding:1.1rem 1.3rem; display:flex; flex-direction:column; gap:.4rem; overflow:hidden; }
   .sc-now.live { border-color:var(--ok); box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--ok) 35%, transparent); }
   .sc-now.over { border-color:var(--bad); box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--bad) 45%, transparent); }
-  .sc-title { font-size:clamp(2rem,5.6vw,4.6rem); font-weight:800; line-height:1.05; overflow-wrap:anywhere;
+  .sc-title { font-size:clamp(2rem,5.4vw,4.4rem); font-weight:800; line-height:1.05; overflow-wrap:anywhere;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .sc-song { font-size:clamp(1.3rem,3.2vw,2.5rem); font-weight:600; line-height:1.15; overflow-wrap:anywhere;
+  .sc-song { font-size:clamp(1.25rem,3vw,2.4rem); font-weight:650; line-height:1.15; overflow-wrap:anywhere;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .sc-song small { color:var(--muted); font-weight:500; font-size:.6em; margin-right:.4em; }
-  .sc-who, .sc-needs { font-size:clamp(1rem,1.9vw,1.45rem); color:var(--fg); line-height:1.3;
-    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .sc-who, .sc-needs { font-size:clamp(1rem,1.8vw,1.4rem); line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .sc-who b, .sc-needs b { color:var(--muted); font-weight:600; margin-right:.35em; }
   .sc-timer { margin-top:auto; display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
   .sc-left { font-size:clamp(3rem,10vw,8.5rem); font-weight:800; line-height:.95; letter-spacing:-.02em; }
   .sc-left.warn { color:var(--warn); } .sc-left.bad { color:var(--bad); }
-  .sc-left small { display:block; font-size:clamp(.85rem,1.4vw,1.1rem); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700; margin-top:.35rem; }
-  .sc-elapsed { text-align:right; font-size:clamp(1.2rem,2.6vw,2.1rem); font-weight:700; color:var(--muted); }
+  .sc-left small { display:block; font-size:clamp(.8rem,1.3vw,1.05rem); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700; margin-top:.35rem; }
+  .sc-elapsed { text-align:right; font-size:clamp(1.15rem,2.4vw,2rem); font-weight:700; color:var(--muted); }
   .sc-elapsed span { color:var(--fg); }
   .sc-elapsed div + div { font-size:.65em; margin-top:.2rem; }
   .sc-bar { height:12px; border-radius:6px; background:var(--panel2); overflow:hidden; flex:none; margin-top:.6rem; }
   .sc-bar i { display:block; height:100%; width:0; background:var(--ok); transition:width .9s linear; }
   .sc-bar.warn i { background:var(--warn); } .sc-bar.bad i { background:var(--bad); }
 
-  .sc-side { display:grid; grid-template-rows:minmax(0,1.15fr) minmax(0,1fr); gap:1rem; min-height:0; }
-  .sc-up { gap:.3rem; }
-  .sc-up-title { font-size:clamp(1.4rem,3vw,2.4rem); font-weight:800; line-height:1.1; overflow-wrap:anywhere;
+  /* ---- side: tabs (Up next / Calls / History) */
+  .sc-side { display:flex; flex-direction:column; overflow:hidden; }
+  .sc-tabs { display:flex; gap:.3rem; padding:.4rem; border-bottom:1px solid var(--line); flex:none; }
+  .sc-tab { flex:1; min-height:48px; border:0; border-radius:11px; background:transparent; color:var(--muted); font-weight:700; font-size:clamp(.95rem,1.5vw,1.1rem);
+    display:flex; align-items:center; justify-content:center; gap:.45rem; }
+  .sc-tab:hover { color:var(--fg); background:var(--panel2); }
+  .sc-tab[aria-selected="true"] { background:var(--panel2); color:var(--fg); box-shadow:inset 0 -3px 0 var(--accent); }
+  .sc-tab .n { font-size:.8em; background:var(--line); color:var(--fg); border-radius:999px; padding:0 .5em; min-width:1.6em; }
+  .sc-pane { flex:1; min-height:0; overflow:auto; padding:.9rem 1rem; display:flex; flex-direction:column; gap:.8rem; }
+  .sc-up { display:flex; flex-direction:column; gap:.3rem; padding-bottom:.8rem; }
+  .sc-up + .sc-up { border-top:1px solid var(--line); padding-top:.8rem; }
+  .sc-up.next .sc-label { color:var(--accent); }
+  .sc-up-title { font-size:clamp(1.35rem,2.8vw,2.2rem); font-weight:800; line-height:1.1; overflow-wrap:anywhere;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .sc-up-sub { color:var(--muted); font-size:clamp(.95rem,1.6vw,1.2rem); }
-  .sc-up .sc-who, .sc-up .sc-needs { font-size:clamp(.95rem,1.6vw,1.2rem); }
-  .sc-up.next { border-color:var(--accent); }
-  .sc-kind { display:inline-block; font-size:.75em; padding:.05em .5em; border-radius:6px; background:var(--panel2); color:var(--muted); font-weight:600; vertical-align:middle; }
-  .sc-empty { color:var(--muted); font-size:clamp(1rem,1.8vw,1.3rem); }
+  .sc-up-sub { color:var(--muted); font-size:clamp(.9rem,1.5vw,1.15rem); }
+  .sc-up .sc-who, .sc-up .sc-needs { font-size:clamp(.9rem,1.5vw,1.15rem); }
+  .sc-kind { display:inline-block; font-size:.62em; padding:.05em .5em; border-radius:6px; background:var(--panel2); color:var(--muted); font-weight:600; vertical-align:middle; }
+  .sc-empty { color:var(--muted); font-size:clamp(1rem,1.7vw,1.25rem); }
 
-  /* controls */
-  .sc-bottom { flex:none; display:flex; gap:.8rem; padding:0 1.1rem 1rem; align-items:stretch; }
-  .sc-go { flex:1; min-width:0; min-height:clamp(64px,13vh,110px); border:0; border-radius:16px; background:var(--go); color:#fff;
-    font-size:clamp(1.4rem,3.4vw,2.6rem); font-weight:800; padding:.4rem 1.2rem; display:flex; align-items:center; justify-content:center; gap:.6rem; }
+  /* Calls tab */
+  .sc-ondisplay { font-size:.95rem; color:var(--muted); } .sc-ondisplay b { color:var(--fg); }
+  .sc-presets { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:.5rem; }
+  .sc-presets button { min-height:58px; border:0; border-radius:12px; background:var(--accent); color:var(--on-accent); font-weight:750; font-size:clamp(.95rem,1.5vw,1.1rem); padding:.4rem .6rem; line-height:1.15; }
+  .sc-presets button:hover { filter:brightness(1.08); }
+  .sc-own { display:flex; gap:.5rem; }
+  .sc-own input { flex:1; min-width:0; min-height:50px; border-radius:12px; border:1px solid var(--line); background:var(--panel2); color:var(--fg);
+    font:inherit; font-size:1rem; padding:.4rem .8rem; -webkit-user-select:text; user-select:text; }
+  .sc-own button { min-height:50px; border-radius:12px; border:0; background:var(--accent); color:var(--on-accent); font-weight:750; padding:.3rem 1.1rem; }
+  .sc-stay { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; font-size:.92rem; color:var(--muted); }
+  .sc-seg { display:inline-flex; background:var(--panel2); border-radius:10px; padding:3px; gap:2px; }
+  .sc-seg button { border:0; background:transparent; border-radius:8px; min-height:38px; padding:.2rem .7rem; font-weight:650; color:var(--muted); }
+  .sc-seg button[aria-pressed="true"] { background:var(--panel); color:var(--fg); box-shadow:0 1px 3px rgba(0,0,0,.25); }
+  .sc-clearall { min-height:48px; border-radius:12px; border:1px solid var(--bad); color:var(--bad); background:transparent; font-weight:750; }
+  .sc-calls-note { font-weight:650; color:var(--ok); min-height:1.3em; } .sc-calls-note.bad { color:var(--bad); }
+  button:disabled { opacity:.5; cursor:default; }
+
+  /* History tab */
+  .sc-history { list-style:none; margin:0; padding:0; }
+  .sc-history li { display:grid; grid-template-columns:auto 1fr; gap:.15rem .8rem; padding:.6rem 0; border-bottom:1px solid var(--line); }
+  .sc-history li:last-child { border-bottom:0; }
+  .sc-history time { color:var(--muted); font-weight:650; grid-row:span 2; padding-top:.1rem; }
+  .sc-history .msg { font-weight:650; overflow-wrap:anywhere; }
+  .sc-history .who { color:var(--muted); font-size:.85rem; }
+  .sc-history li.cleared .msg { color:var(--muted); font-style:italic; font-weight:500; }
+  .sc-history li.up .msg::after { content:'On screen'; margin-left:.5rem; font-size:.72rem; font-style:normal; font-weight:800; text-transform:uppercase;
+    letter-spacing:.06em; background:var(--call); color:var(--on-call); border-radius:6px; padding:.05rem .4rem; vertical-align:middle; }
+
+  /* ---- bottom (show caller) */
+  .sc-bottom { flex:none; display:flex; gap:.7rem; align-items:stretch; }
+  .sc-go { flex:1; min-width:0; min-height:clamp(64px,12vh,104px); border:0; border-radius:var(--r); background:var(--go); color:#fff;
+    font-size:clamp(1.35rem,3.2vw,2.5rem); font-weight:800; padding:.4rem 1.2rem; display:flex; align-items:center; justify-content:center; }
   .sc-go span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .sc-go:hover:not(:disabled) { background:var(--go-hi); }
   .sc-go:active:not(:disabled) { transform:scale(.99); }
-  .sc-go:disabled { background:var(--panel2); color:var(--muted); cursor:default; }
-  .sc-btn { min-width:clamp(84px,11vw,140px); border:1px solid var(--line); border-radius:16px; background:var(--panel2);
-    font-size:clamp(1rem,2vw,1.4rem); font-weight:700; padding:.4rem .9rem; }
-  .sc-btn:disabled { opacity:.4; cursor:default; }
+  .sc-go:disabled { background:var(--panel2); color:var(--muted); opacity:1; }
+  .sc-btn { min-width:clamp(84px,10vw,130px); border:1px solid var(--line); border-radius:var(--r); background:var(--panel2);
+    font-size:clamp(1rem,1.9vw,1.35rem); font-weight:700; padding:.4rem .9rem; }
   .sc-btn.arm { background:var(--bad); color:#fff; border-color:var(--bad); }
-  .sc-btn.small { min-width:0; font-size:clamp(.85rem,1.4vw,1rem); font-weight:600; }
-  .sc-keys { position:fixed; right:1.1rem; bottom:calc(clamp(64px,13vh,110px) + 1.6rem); background:var(--panel); border:1px solid var(--line);
+  .sc-tools { display:flex; flex-direction:column; gap:.4rem; }
+  .sc-tools .sc-btn { min-width:0; flex:1; font-size:clamp(.8rem,1.2vw,.95rem); font-weight:650; border-radius:12px; padding:.2rem .8rem; }
+  .sc-viewonly { flex:1; display:flex; align-items:center; color:var(--muted); font-size:clamp(.95rem,1.6vw,1.15rem); padding:0 .4rem; }
+  .sc-keys { position:fixed; right:1rem; bottom:calc(clamp(64px,12vh,104px) + 1.6rem); background:var(--panel); border:1px solid var(--line);
     border-radius:12px; padding:.8rem 1rem; max-width:min(92vw,420px); box-shadow:0 8px 30px rgba(0,0,0,.35); font-size:.95rem; z-index:5; }
   .sc-keys dl { display:grid; grid-template-columns:auto 1fr; gap:.45rem 1rem; margin:0; align-items:center; }
   .sc-keys dt { margin:0; } .sc-keys dd { margin:0; color:var(--muted); white-space:nowrap; }
   .sc-keys kbd { display:inline-block; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:.05rem .4rem; font:inherit; font-size:.85em; background:var(--panel2); }
   .sc-keys p { margin:.7rem 0 0; color:var(--muted); font-size:.85rem; }
-  .sc-viewonly { flex:1; display:flex; align-items:center; color:var(--muted); font-size:clamp(.95rem,1.6vw,1.15rem); }
-  .sc-msg { position:fixed; left:50%; bottom:calc(clamp(64px,13vh,110px) + 2rem); transform:translateX(-50%); background:var(--bad); color:#fff;
-    padding:.6rem 1.1rem; border-radius:10px; font-weight:600; font-size:1.1rem; max-width:90vw; }
+  .sc-msg { position:fixed; left:50%; bottom:calc(clamp(64px,12vh,104px) + 2rem); transform:translateX(-50%); background:var(--bad); color:#fff;
+    padding:.6rem 1.1rem; border-radius:10px; font-weight:650; font-size:1.1rem; max-width:90vw; z-index:6; }
 
-  /* backstage calls: the call on the display (everyone), and the Calls panel (people who give calls) */
-  .sc-call { flex:none; display:flex; align-items:center; gap:.8rem; margin:.6rem 1.1rem 0; padding:.55rem 1rem; border-radius:12px;
-    background:color-mix(in srgb, var(--warn) 16%, var(--panel)); border:1px solid color-mix(in srgb, var(--warn) 55%, var(--line)); }
-  .sc-call i { font-style:normal; font-size:1.3rem; }
-  .sc-call b { font-size:clamp(1.05rem,2.2vw,1.6rem); font-weight:800; min-width:0; flex:1; overflow-wrap:anywhere; }
-  .sc-call small { color:var(--muted); font-size:clamp(.8rem,1.3vw,1rem); white-space:nowrap; }
-  .sc-call.flash { animation:callflash 1.2s ease-out 2; }
-  @keyframes callflash { 0% { background:var(--warn); } 100% { background:color-mix(in srgb, var(--warn) 16%, var(--panel)); } }
-  .sc-btn.on { background:var(--accent); border-color:var(--accent); color:var(--bg); }
-  .sc-calls { position:fixed; z-index:6; right:1.1rem; top:4.2rem; bottom:calc(clamp(64px,13vh,110px) + 1.6rem); width:min(440px, calc(100vw - 2.2rem));
-    background:var(--panel); border:1px solid var(--line); border-radius:16px; box-shadow:0 12px 40px rgba(0,0,0,.45);
-    display:flex; flex-direction:column; gap:.7rem; padding:1rem; overflow:auto; }
-  .sc-calls-head { display:flex; align-items:center; gap:.6rem; }
-  .sc-calls-head h2 { margin:0; font-size:1.25rem; flex:1; }
-  .sc-calls-head a { color:var(--accent); font-size:.9rem; }
-  .sc-x { border:0; background:var(--panel2); border-radius:10px; width:44px; height:44px; font-size:1.2rem; }
-  .sc-calls-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:.55rem; }
-  .sc-calls-grid button { min-height:56px; border:0; border-radius:12px; background:var(--accent); color:var(--bg); font-weight:700; font-size:1.05rem; padding:.4rem .6rem; }
-  .sc-calls-grid button:disabled, .sc-calls-form button:disabled { opacity:.5; }
-  .sc-calls-form { display:flex; gap:.5rem; }
-  .sc-calls-form input { flex:1; min-width:0; min-height:48px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--fg);
-    font:inherit; font-size:1rem; padding:.4rem .7rem; -webkit-user-select:text; user-select:text; }
-  .sc-calls-form button, .sc-clear { min-height:48px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); font-weight:700; padding:.3rem .9rem; }
-  .sc-clear { border-color:var(--bad); color:var(--bad); }
-  .sc-calls-on { font-size:.95rem; color:var(--muted); } .sc-calls-on b { color:var(--fg); }
-  .sc-calls-note { font-weight:600; color:var(--ok); } .sc-calls-note.bad { color:var(--bad); }
-  .sc-calls h3 { margin:.3rem 0 0; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }
-  .sc-calls ul { list-style:none; margin:0; padding:0; font-size:.95rem; }
-  .sc-calls li { display:flex; gap:.7rem; padding:.35rem 0; border-bottom:1px solid var(--line); }
-  .sc-calls li span:first-child { color:var(--muted); white-space:nowrap; }
-  .sc-calls-none { color:var(--muted); }
+  /* Lines never squash into each other: the title, song and timer keep their size, and the
+     performers / kit lines give way first when space runs out */
+  .sc-now > .sc-label, .sc-now > .sc-title, .sc-now > .sc-song, .sc-now > .sc-timer, .sc-now > .sc-bar { flex:none; }
+  .sc-now > .sc-who, .sc-now > .sc-needs { flex:0 1 auto; min-height:0; }
+  .sc-up > * { flex:none; }
+  /* while a call is up there's less height: everything else steps down a size */
+  .has-call .sc-title { font-size:clamp(1.6rem,4.2vw,3.4rem); -webkit-line-clamp:1; }
+  .has-call .sc-song { font-size:clamp(1.1rem,2.4vw,1.9rem); -webkit-line-clamp:1; }
+  .has-call .sc-left { font-size:clamp(2.6rem,8vw,6.5rem); }
+  .has-call .sc-who, .has-call .sc-needs { -webkit-line-clamp:1; }
 
-  /* portrait / phones: stack, and let it scroll rather than crush */
+  /* ---- backstage display: no buttons; the call is the biggest thing on screen */
+  .is-display .sc-call { padding:1.2rem 1.6rem; }
+  .is-display .sc-call-icon { font-size:clamp(2rem,4vw,3.5rem); }
+  .is-display .sc-call-text { font-size:clamp(2.2rem,6.5vw,6.5rem); }
+  .is-display .sc-call-meta { font-size:clamp(.95rem,1.8vw,1.5rem); }
+  .is-display .sc-clock { font-size:clamp(1.8rem,4vw,3.4rem); }
+  .is-display .sc-pane { padding:1rem 1.2rem; }
+  .is-display .sc-history li { padding:.45rem 0; }
+  .sc-corner { position:fixed; right:1rem; bottom:1rem; display:flex; gap:.4rem; z-index:5; transition:opacity .4s; }
+  .sc-corner .sc-btn { min-width:0; font-size:.9rem; min-height:44px; border-radius:12px; }
+  .sc-corner.idle { opacity:0; pointer-events:none; }
+  .is-display.idle-cursor, .is-display.idle-cursor * { cursor:none; }
+
+  /* ---- portrait / phones: stack and scroll rather than crush */
   @media (max-width: 760px), (orientation: portrait) {
     body { overflow:auto; height:auto; min-height:100dvh; }
     .sc-main { grid-template-columns:1fr; }
-    .sc-side { grid-template-rows:auto auto; }
-    .sc-now { min-height:44vh; }
+    .sc-now { min-height:42vh; }
+    .sc-side { min-height:50vh; }
     .sc-finish { display:none; }
-    .sc-bottom { position:sticky; bottom:0; background:var(--bg); padding-top:.6rem; flex-wrap:wrap; }
+    .sc-bottom { position:sticky; bottom:0; background:var(--bg); padding:.6rem 0 0; flex-wrap:wrap; }
     .sc-go { flex-basis:100%; }
     .sc-btn { flex:1; min-height:56px; }
-    .sc-calls { top:auto; bottom:0; right:0; left:0; width:auto; max-height:80dvh; border-radius:16px 16px 0 0; }
+    .sc-tools { flex-direction:row; flex-basis:100%; }
+    .sc-tools .sc-btn { min-height:44px; }
   }
   @media (max-height: 560px) and (orientation: landscape) {
-    .sc-top { padding:.35rem 1rem; } .sc-main { padding:.6rem 1rem; gap:.6rem; } .sc-side { gap:.6rem; }
-    .sc-panel { padding:.6rem .9rem; } .sc-bottom { padding-bottom:.6rem; }
+    body { gap:.5rem; padding-top:.4rem; padding-bottom:.5rem; }
+    .sc-now { padding:.7rem 1rem; } .sc-pane { padding:.6rem .8rem; }
   }
 </style></head>
 <body>
 <header class="sc-top">
-  <a class="sc-back" href="{{ url_for('events.event_detail', id=event.id) }}#run" title="Back to the event" aria-label="Back to the event">&#x2715;</a>
-  <div class="sc-event">{{ event.title }}</div>
+  {% if not display %}<a class="sc-back" href="{{ url_for('events.event_detail', id=event.id) }}#run" title="Back to the event" aria-label="Back to the event">&#x2715;</a>{% endif %}
+  <div class="sc-event">{{ event.title }}{% if display %}<small>Backstage</small>{% endif %}</div>
   <span class="sc-stale" id="scStale" hidden>Reconnecting…</span>
   <span class="sc-finish" id="scFinish"></span>
   <span class="sc-drift" id="scDrift" hidden></span>
   <span class="sc-clock num" id="scClock">--:--</span>
 </header>
 
-<div class="sc-call" id="scCall" role="status" aria-live="assertive" aria-label="Backstage call on the display" hidden>
-  <i aria-hidden="true">&#x1F4E3;</i><b id="scCallText"></b><small id="scCallMeta" class="num"></small>
+<div class="sc-call" id="scCall" role="status" aria-live="assertive" aria-atomic="true" hidden>
+  <span class="sc-call-icon" aria-hidden="true">&#x1F4E3;</span>
+  <div class="sc-call-body">
+    <div class="sc-call-text" id="scCallText"></div>
+    <div class="sc-call-meta num" id="scCallMeta"></div>
+  </div>
+  {% if can_call %}<button class="sc-call-clear" id="scCallClear" type="button" title="Take this call off every screen now">Clear</button>{% endif %}
+  <i class="sc-call-bar" id="scCallBar" aria-hidden="true"></i>
 </div>
 
 <main class="sc-main">
-  <section class="sc-panel sc-now" id="scNow" aria-live="polite">
+  <section class="sc-card sc-now" id="scNow" aria-live="polite">
     <div class="sc-label" id="scNowLabel">On now</div>
     <div class="sc-title" id="scNowTitle"></div>
     <div class="sc-song" id="scNowSong" hidden></div>
@@ -171,12 +228,54 @@
     </div>
     <div class="sc-bar" id="scBar" hidden><i></i></div>
   </section>
-  <div class="sc-side">
-    <section class="sc-panel sc-up next" id="scNext"></section>
-    <section class="sc-panel sc-up" id="scAfter"></section>
-  </div>
+
+  <section class="sc-card sc-side">
+    <div class="sc-tabs" role="tablist" aria-label="Up next and calls">
+      <button class="sc-tab" type="button" role="tab" id="tab-next" data-tab="next" aria-controls="pane-next">Up next</button>
+      {% if can_call %}<button class="sc-tab" type="button" role="tab" id="tab-calls" data-tab="calls" aria-controls="pane-calls">Calls</button>{% endif %}
+      <button class="sc-tab" type="button" role="tab" id="tab-history" data-tab="history" aria-controls="pane-history">History <span class="n num" id="scHistN">0</span></button>
+    </div>
+
+    <div class="sc-pane" role="tabpanel" id="pane-next" aria-labelledby="tab-next">
+      <div class="sc-up next" id="scNext"></div>
+      <div class="sc-up" id="scAfter"></div>
+    </div>
+
+    {% if can_call %}
+    <div class="sc-pane" role="tabpanel" id="pane-calls" aria-labelledby="tab-calls" hidden>
+      <div class="sc-ondisplay">On the screens: <b id="scOnDisplay">nothing</b></div>
+      <div class="sc-presets">
+        {% for p in calls.presets %}<button type="button" data-call="{{ p.key }}" title="Shows: {{ p.text }}">{{ p.label }}</button>{% endfor %}
+      </div>
+      <form class="sc-own" id="scOwn" autocomplete="off">
+        <input name="message" maxlength="200" placeholder="Your own call, e.g. Fire curtain in" aria-label="Your own call">
+        <button type="submit">Send</button>
+      </form>
+      <div class="sc-stay">Stays up for
+        <span class="sc-seg" role="group" aria-label="How long a call stays up">
+          {% for m in calls.stay %}<button type="button" data-stay="{{ m }}" aria-pressed="{{ 'true' if m == calls.default_stay else 'false' }}">{{ m ~ ' min' if m else 'Until cleared' }}</button>{% endfor %}
+        </span>
+      </div>
+      <button class="sc-clearall" type="button" data-call="clear">Clear the screens</button>
+      <div class="sc-calls-note" id="scCallsNote" role="status"></div>
+    </div>
+    {% endif %}
+
+    <div class="sc-pane" role="tabpanel" id="pane-history" aria-labelledby="tab-history" hidden>
+      <ul class="sc-history" id="scHistory"></ul>
+    </div>
+  </section>
 </main>
 
+{% if display %}
+<div class="sc-corner" id="scCorner">
+  <button class="sc-btn" id="scChime" type="button" aria-pressed="false">Chime off</button>
+  <button class="sc-btn" id="scTheme" type="button">Light</button>
+  <button class="sc-btn" id="scFs" type="button">Full screen</button>
+  <button class="sc-btn" id="scKeys" type="button" hidden>Keys</button>
+</div>
+<div class="sc-keys" id="scKeysBox" hidden></div>
+{% else %}
 <footer class="sc-bottom">
   {% if can_manage %}
   <button class="sc-go" id="scGo" type="button" title="Start the next item (Space, Enter, → or Page Down)"><span>Go</span></button>
@@ -185,47 +284,28 @@
   {% else %}
   <div class="sc-viewonly">View only · follows the show as it's called</div>
   {% endif %}
-  {% if can_call %}<button class="sc-btn small" id="scCallsBtn" type="button" title="Backstage calls (C)" aria-controls="scCalls" aria-expanded="false">Calls</button>{% endif %}
-  <button class="sc-btn small" id="scTheme" type="button" title="Switch light / dark">Light</button>
-  <button class="sc-btn small" id="scFs" type="button" title="Full screen (F)">Full screen</button>
-  <button class="sc-btn small" id="scKeys" type="button" title="Keyboard shortcuts (?)" aria-controls="scKeysBox">Keys</button>
+  <div class="sc-tools">
+    <button class="sc-btn" id="scTheme" type="button" title="Switch light / dark">Light</button>
+    <button class="sc-btn" id="scFs" type="button" title="Full screen (F)">Full screen</button>
+    <button class="sc-btn" id="scKeys" type="button" title="Keyboard shortcuts (?)" aria-controls="scKeysBox">Keys</button>
+  </div>
 </footer>
 <div class="sc-keys" id="scKeysBox" role="note" aria-label="Keyboard shortcuts" hidden>
   <dl>
     {% if can_manage %}<dt><kbd>Space</kbd> <kbd>Enter</kbd> <kbd>→</kbd> <kbd>Page Down</kbd></dt><dd>Go</dd>
     <dt><kbd>U</kbd></dt><dd>Undo</dd>
     <dt><kbd>E</kbd> <kbd>E</kbd></dt><dd>End (press twice)</dd>{% endif %}
-    {% if can_call %}<dt><kbd>C</kbd></dt><dd>Backstage calls</dd>{% endif %}
+    <dt><kbd>N</kbd>{% if can_call %} <kbd>C</kbd>{% endif %} <kbd>H</kbd></dt><dd>Up next{% if can_call %} / Calls{% endif %} / History</dd>
     <dt><kbd>F</kbd></dt><dd>Full screen</dd>
   </dl>
-  {% if can_manage %}<p>A USB foot pedal or presentation clicker works too: they send Page Down or →.</p>{% endif %}
+  {% if can_manage %}<p>A USB foot pedal or presentation clicker works too: they send Page Down or →, even while the Calls tab is open.</p>{% endif %}
 </div>
-<div class="sc-msg" id="scMsg" role="alert" hidden></div>
-
-{% if can_call %}
-<aside class="sc-calls" id="scCalls" role="dialog" aria-label="Backstage calls" hidden>
-  <div class="sc-calls-head">
-    <h2>Backstage calls</h2>
-    <a href="{{ url_for('backstage.display', event_id=event.id) }}" target="_blank" rel="noopener">Open display</a>
-    <button class="sc-x" id="scCallsClose" type="button" aria-label="Close backstage calls" title="Close (Esc)">&#x2715;</button>
-  </div>
-  <div class="sc-calls-on">On the display: <b id="scCallsOn"></b></div>
-  <div class="sc-calls-grid">
-    {% for p in calls.presets %}<button type="button" data-call="{{ p.key }}" title="Shows: {{ p.text }}">{{ p.label }}</button>{% endfor %}
-  </div>
-  <form class="sc-calls-form" id="scCallsForm" autocomplete="off">
-    <input name="message" maxlength="200" placeholder="Your own call, e.g. Fire curtain in" aria-label="Your own call">
-    <button type="submit">Send</button>
-  </form>
-  <button class="sc-clear" type="button" data-call="clear">Clear the display</button>
-  <div class="sc-calls-note" id="scCallsNote" role="status" hidden></div>
-  <h3>Latest calls</h3>
-  <ul id="scCallsLog"></ul>
-</aside>
 {% endif %}
+<div class="sc-msg" id="scMsg" role="alert" hidden></div>
 
 <script type="application/json" id="scData">{{ data|tojson }}</script>
 <script type="application/json" id="scCallsData">{{ calls|tojson }}</script>
+<script src="{{ url_for('static', filename='js/sw-clock.js') }}"></script>
 <script src="{{ url_for('static', filename='js/show-caller.js') }}"></script>
 <script src="{{ url_for('static', filename='js/show-calls.js') }}"></script>
 <script>
@@ -236,7 +316,8 @@
   });
   (function () {
     const c = JSON.parse(document.getElementById('scCallsData').textContent);
-    ShowCalls.init({ eventId: {{ event.id }}, canCall: {{ 'true' if can_call else 'false' }}, presets: c.presets, state: c.state, open: c.open });
+    ShowCalls.init({ eventId: {{ event.id }}, canCall: {{ 'true' if can_call else 'false' }}, display: {{ 'true' if display else 'false' }},
+                     state: c.state, tab: c.tab, defaultStay: c.default_stay });
   })();
 </script>
 </body></html>

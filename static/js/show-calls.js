@@ -1,25 +1,32 @@
-/* show-calls.js - backstage calls inside the show caller (/events/<id>/show).
+/* show-calls.js - backstage calls on the show screen (templates/crew/show_caller.html).
  *
- * Everyone sees the call that's on the backstage display, in a strip under the top bar.
- * People who can give calls get a Calls button (or the C key) that opens a panel with the
- * standard calls, a custom message, Clear display, and the latest calls.
+ *   - The call that's up shows in a banner on every screen, with when it was given, by whom, and
+ *     a countdown to when it clears itself. People who give calls get a Clear button on it.
+ *   - Tabs on the right: Up next, Calls (people who give calls) and History (everyone).
+ *   - On the backstage display (no buttons) the History tab is the only other tab, a new call
+ *     chimes if Chime is on, and the corner buttons fade away when the mouse is still.
  *
- *   ShowCalls.init({ eventId, canCall, presets, state, open })
+ *   ShowCalls.init({ eventId, canCall, display, state, tab, defaultStay })
  *
- * Uses the backstage call endpoints (routes/backstage.py), so the backstage display, the call
- * log and this panel always agree. Everything typed goes in with textContent.
+ * Talks to routes/backstage.py; the clock is SWClock (sw-clock.js), shared with the show caller.
+ * Everything typed goes in with textContent.
  */
 (function () {
   'use strict';
   const SC = (window.ShowCalls = {});
-  const POLL_MS = 3000;
+  const POLL_MS = 2500;
   const $ = (id) => document.getElementById(id);
-  let CFG, lastId = null, busy = false;
+  const parse = (iso) => (iso ? new Date(iso).getTime() : null);
+  let CFG, S = null, lastId = null, busy = false, stay = 5, chime = false, audio = null;
 
   function clock(iso) {
     if (!iso) return '';
     const h = Number(iso.slice(11, 13)), m = iso.slice(14, 16);
     return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`;
+  }
+  function mmss(ms) {
+    const t = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(t / 60), s = t % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
   }
 
   async function call(method, url, body) {
@@ -35,103 +42,209 @@
     return out;
   }
 
-  /* ---------------------------------------------------------------- drawing */
-  function paint(s) {
-    const strip = $('scCall'), c = s.call;
-    strip.hidden = !c;
-    if (c) {
-      $('scCallText').textContent = c.message;
-      $('scCallMeta').textContent = `${clock(c.sent_at)} · ${c.sent_by}`;
-      if (lastId !== null && s.last_id !== lastId) {        // a new call: flash it so it's noticed
-        strip.classList.remove('flash'); void strip.offsetWidth; strip.classList.add('flash');
-      }
+  /* ---------------------------------------------------------------- the call banner */
+  function upNow() {                    // the call that's up, unless its time ran out since the last poll
+    const c = S && S.call;
+    if (!c) return null;
+    if (c.clear_at && parse(c.clear_at) <= SWClock.now()) return null;
+    return c;
+  }
+  function drawBanner() {
+    const c = upNow(), box = $('scCall');
+    box.hidden = !c;
+    document.documentElement.classList.toggle('has-call', !!c);
+    if (!c) { drawOnDisplay(null); return; }
+    $('scCallText').textContent = c.message;
+    let meta = `${clock(c.sent_at)} · ${c.sent_by}`;
+    const bar = $('scCallBar');
+    if (c.clear_at) {
+      const left = parse(c.clear_at) - SWClock.now(), total = parse(c.clear_at) - parse(c.sent_at);
+      meta += ` · clears in ${mmss(left)}`;
+      bar.hidden = false;
+      bar.style.width = `${Math.max(0, Math.min(100, (left / Math.max(total, 1)) * 100))}%`;
+    } else {
+      meta += ' · stays up until cleared';
+      bar.hidden = true;
     }
-    lastId = s.last_id;
-    if (!CFG.canCall) return;
-    $('scCallsOn').textContent = c ? c.message : 'Nothing (clear)';
-    const ul = $('scCallsLog');
+    $('scCallMeta').textContent = meta;
+    drawOnDisplay(c);
+  }
+  function drawOnDisplay(c) {
+    const el = $('scOnDisplay');
+    if (el) el.textContent = c ? c.message : 'nothing';
+  }
+
+  /* ---------------------------------------------------------------- history */
+  function drawHistory() {
+    const ul = $('scHistory'), log = (S && S.log) || [], up = upNow();
+    $('scHistN').textContent = log.filter((x) => x.kind !== 'clear').length;
     ul.textContent = '';
-    const log = (s.log || []).slice(0, 8);
     if (!log.length) {
-      const li = document.createElement('li'); li.className = 'sc-calls-none'; li.textContent = 'No calls given yet';
-      ul.appendChild(li);
+      const li = document.createElement('li');
+      const m = document.createElement('span'); m.className = 'msg'; m.style.gridColumn = '1 / -1';
+      m.textContent = 'No calls given yet.';
+      li.appendChild(m); ul.appendChild(li);
+      return;
     }
     log.forEach((x) => {
       const li = document.createElement('li');
-      const t = document.createElement('span'); t.className = 'num'; t.textContent = clock(x.sent_at);
-      const m = document.createElement('span'); m.textContent = x.kind === 'clear' ? '(display cleared)' : x.message;
-      li.append(t, m);
+      if (x.kind === 'clear') li.className = 'cleared';
+      if (up && x.id === up.id) li.className = 'up';
+      const t = document.createElement('time'); t.className = 'num'; t.dateTime = x.sent_at; t.textContent = clock(x.sent_at);
+      const m = document.createElement('span'); m.className = 'msg';
+      m.textContent = x.kind === 'clear' ? 'Screens cleared' : x.message;
+      const w = document.createElement('span'); w.className = 'who'; w.textContent = x.sent_by;
+      li.append(t, m, w);
       ul.appendChild(li);
     });
+  }
+
+  function apply(state, fresh) {
+    S = state;
+    if (fresh && lastId !== null && S.last_id !== lastId && S.call) {
+      const box = $('scCall');                                  // a new call: make it noticed
+      box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+      if (chime) ding();
+    }
+    lastId = S.last_id;
+    drawBanner();
+    drawHistory();
   }
 
   async function poll() {
     if (document.hidden || busy) return;
-    try { paint(await call('GET', `/events/${CFG.eventId}/calls/state`)); } catch (e) { /* the show poll shows Reconnecting */ }
+    try { apply(await call('GET', `/events/${CFG.eventId}/calls/state`), true); } catch (e) { /* the show poll shows Reconnecting */ }
   }
 
+  /* ---------------------------------------------------------------- giving calls */
   async function send(kind, message) {
-    if (busy) return;
+    if (busy) return false;
     busy = true;
-    const btns = document.querySelectorAll('#scCalls button[data-call], #scCallsForm button');
+    const btns = document.querySelectorAll('#pane-calls button, #scCallClear');
     btns.forEach((b) => { b.disabled = true; });
     try {
-      const r = await call('POST', `/events/${CFG.eventId}/calls`, { kind, message });
-      paint(r.state);
-      note(kind === 'clear' ? 'Display cleared' : 'Call sent', false);
+      const r = await call('POST', `/events/${CFG.eventId}/calls`, { kind, message, stay });
+      lastId = r.state.last_id;                                 // our own call: no flash or chime here
+      apply(r.state, false);
+      note(kind === 'clear' ? 'Screens cleared' : `Sent: ${r.call.message}`, false);
       return true;
     } catch (e) { note(e.message, true); return false; }
     finally { busy = false; btns.forEach((b) => { b.disabled = false; }); }
   }
-
   let noteTimer = null;
   function note(text, bad) {
     const n = $('scCallsNote');
-    n.textContent = text; n.className = `sc-calls-note${bad ? ' bad' : ''}`; n.hidden = false;
-    clearTimeout(noteTimer); noteTimer = setTimeout(() => { n.hidden = true; }, bad ? 5000 : 2000);
+    if (!n) return;
+    n.textContent = text; n.className = `sc-calls-note${bad ? ' bad' : ''}`;
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => { n.textContent = ''; }, bad ? 6000 : 3000);
   }
 
-  /* ---------------------------------------------------------------- panel */
-  const panel = () => $('scCalls');
-  function open(show) {
-    if (!CFG.canCall) return;
-    const p = panel(), on = show === undefined ? p.hidden : show;
-    p.hidden = !on;
-    $('scCallsBtn').setAttribute('aria-expanded', String(on));
-    $('scCallsBtn').classList.toggle('on', on);
-    if (on) { poll(); const first = p.querySelector('button[data-call]'); if (first) first.focus(); }
-    else $('scCallsBtn').focus();
+  /* ---------------------------------------------------------------- tabs */
+  function tabs() { return [...document.querySelectorAll('.sc-tab')]; }
+  function showTab(name, focus) {
+    const all = tabs();
+    if (!all.some((t) => t.dataset.tab === name)) return;
+    all.forEach((t) => {
+      const on = t.dataset.tab === name;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(`pane-${t.dataset.tab}`).hidden = !on;
+      if (on && focus) t.focus();
+    });
+    try { sessionStorage.setItem(`sw-show-tab-${CFG.eventId}`, name); } catch (e) { /* private mode */ }
   }
 
+  /* ---------------------------------------------------------------- display extras */
+  function ding() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 660].forEach((f, i) => {
+        const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + i * 0.35;
+        o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.8); o.start(t0); o.stop(t0 + 0.85);
+      });
+    } catch (e) { /* no audio */ }
+  }
+  function setupDisplay() {
+    const btn = $('scChime');
+    try { chime = localStorage.getItem('sw-backstage-chime') === '1'; } catch (e) { /* private mode */ }
+    const show = () => { btn.textContent = chime ? 'Chime on' : 'Chime off'; btn.setAttribute('aria-pressed', String(chime)); };
+    show();
+    btn.addEventListener('click', () => {
+      chime = !chime; show();
+      try { localStorage.setItem('sw-backstage-chime', chime ? '1' : '0'); } catch (e) { /* private mode */ }
+      if (chime) ding();
+    });
+    // Nothing to press on a backstage TV: the corner buttons (and the pointer) fade when idle
+    const corner = $('scCorner');
+    let idle = null;
+    const wake = () => {
+      corner.classList.remove('idle'); document.documentElement.classList.remove('idle-cursor');
+      clearTimeout(idle);
+      idle = setTimeout(() => { corner.classList.add('idle'); document.documentElement.classList.add('idle-cursor'); }, 4000);
+    };
+    ['mousemove', 'touchstart', 'keydown'].forEach((ev) => document.addEventListener(ev, wake, { passive: true }));
+    wake();
+  }
+
+  /* ---------------------------------------------------------------- start */
   SC.init = function (cfg) {
     CFG = cfg;
-    paint(cfg.state);
-    setInterval(poll, POLL_MS);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
-    if (!cfg.canCall) return;
+    stay = cfg.defaultStay;
+    apply(cfg.state, false);
 
-    $('scCallsBtn').addEventListener('click', (e) => { e.stopPropagation(); open(); });
-    $('scCallsClose').addEventListener('click', () => open(false));
-    panel().querySelectorAll('button[data-call]').forEach((b) => b.addEventListener('click', () => send(b.dataset.call)));
-    $('scCallsForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const input = e.target.message, text = input.value.trim();
-      if (!text) { input.focus(); return; }
-      if (await send('custom', text)) input.value = '';
+    tabs().forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+    let start = cfg.tab;
+    if (start === 'next') { try { start = sessionStorage.getItem(`sw-show-tab-${cfg.eventId}`) || 'next'; } catch (e) { /* private mode */ } }
+    showTab(start);
+    // Arrow keys move between tabs (the usual tablist behaviour)
+    document.querySelector('.sc-tabs').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const all = tabs(), i = all.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault(); e.stopPropagation();                 // not Go
+      showTab(all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].dataset.tab, true);
     });
 
-    // Runs before the show caller's own keys (capture on window): while the panel is open,
-    // Space / Enter press the focused call button instead of firing Go, and E / U do nothing.
+    if (cfg.display) setupDisplay();
+
+    if (cfg.canCall) {
+      document.querySelectorAll('#pane-calls button[data-call]').forEach((b) => b.addEventListener('click', () => send(b.dataset.call)));
+      $('scCallClear').addEventListener('click', () => send('clear'));
+      document.querySelectorAll('#pane-calls button[data-stay]').forEach((b) => b.addEventListener('click', () => {
+        stay = Number(b.dataset.stay);
+        document.querySelectorAll('#pane-calls button[data-stay]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      }));
+      $('scOwn').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = e.target.message, text = input.value.trim();
+        if (!text) { input.focus(); return; }
+        if (await send('custom', text)) input.value = '';
+      });
+    }
+
+    // Runs before the show caller's own keys (capture on window).
     window.addEventListener('keydown', (e) => {
       const t = e.target, typing = t && (t.isContentEditable || (t.closest && t.closest('input, textarea, select')));
-      if (e.key === 'Escape' && !panel().hidden) { e.preventDefault(); e.stopPropagation(); open(false); return; }
-      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'c') {
-        e.preventDefault(); e.stopPropagation(); if (!e.repeat) open(); return;
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const go = { n: 'next', c: 'calls', h: 'history' }[e.key.toLowerCase()];
+        if (go) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) showTab(go); return; }
       }
-      // A foot pedal or clicker (Page Down, →) still fires Go while the panel is open
-      if (!panel().hidden && panel().contains(t) && (e.key === ' ' || e.key === 'Enter' || e.key.length === 1)) e.stopPropagation();
+      // On a call button or tab, Space / Enter press it instead of firing Go. A foot pedal or
+      // clicker (Page Down, →) still fires Go.
+      const inside = t && t.closest && t.closest('.sc-side, .sc-call');
+      if (inside && (e.key === ' ' || e.key === 'Enter' || (e.key.length === 1 && !typing))) e.stopPropagation();
     }, true);
 
-    if (cfg.open) open(true);
+    // The banner's countdown runs on the shared clock; the poll fetches new calls
+    (function everySecond() {
+      const had = !$('scCall').hidden;
+      drawBanner();
+      if (had && $('scCall').hidden) drawHistory();         // its time ran out: drop the "On screen" tag
+      setTimeout(everySecond, SWClock.msToNextSecond() + 15);
+    })();
+    setInterval(poll, POLL_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   };
 })();
