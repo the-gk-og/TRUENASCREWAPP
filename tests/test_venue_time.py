@@ -16,7 +16,9 @@ PROBE = (
 
 def run(env_extra, code=PROBE):
     env = {k: v for k, v in os.environ.items() if k not in ('SHOWWISE_TIMEZONE', 'CALENDAR_TIMEZONE')}
-    env.update(env_extra)
+    env.update({k: v for k, v in env_extra.items() if v is not None})
+    for k in [k for k, v in env_extra.items() if v is None]:
+        env.pop(k, None)                                    # None = remove it
     out = subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr[-2000:]
     import json
@@ -54,3 +56,20 @@ def test_works_without_system_zoneinfo():
     r = run({'TZ': 'UTC'}, code)
     assert r['zone'] == 'Australia/Sydney' and r['tz'].startswith(':') and 'tzdata' in r['tz']
     assert abs((datetime.fromisoformat(r['now']) - wall('Australia/Sydney', r['utc'])).total_seconds()) < 5
+
+
+def test_zone_can_be_set_in_dotenv(tmp_path):
+    """SHOWWISE_TIMEZONE in .env counts, though venue_time runs before config.py loads it."""
+    # .env is found next to the code (like config.py), so put a copy of venue_time.py beside one
+    import shutil
+    shutil.copy(os.path.join(ROOT, 'venue_time.py'), tmp_path / 'venue_time.py')
+    (tmp_path / '.env').write_text('SHOWWISE_TIMEZONE=Australia/Perth\n')
+    code = (
+        f"import sys, os, json; sys.path.insert(0, {str(tmp_path)!r}); os.chdir({str(tmp_path)!r}); "
+        "import venue_time; from datetime import datetime, timezone; "
+        "print(json.dumps({'zone': venue_time.use_venue_timezone(), "
+        "'now': datetime.now().isoformat(), 'utc': datetime.now(timezone.utc).isoformat()}))"
+    )
+    r = run({'TZ': 'UTC', 'PYTHON_DOTENV_DISABLED': None}, code)   # conftest turns .env off for the suite
+    assert r['zone'] == 'Australia/Perth'
+    assert abs((datetime.fromisoformat(r['now']) - wall('Australia/Perth', r['utc'])).total_seconds()) < 5

@@ -18,6 +18,13 @@ DEFAULT_ZONE = 'Australia/Sydney'
 
 
 def venue_zone_name() -> str:
+    # This runs before config.py loads .env, so read it here too (real environment variables win,
+    # the same as config.py), so SHOWWISE_TIMEZONE can live in .env.
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
     return (os.environ.get('SHOWWISE_TIMEZONE') or os.environ.get('CALENDAR_TIMEZONE') or DEFAULT_ZONE).strip()
 
 
