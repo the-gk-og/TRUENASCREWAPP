@@ -376,6 +376,44 @@ def _inputs_from(d: dict, act: CrewRunItem, channels: set[int]) -> None:
                                     performer=_clip(u.get('performer'), 120) or None))
 
 
+# --- Restore guard (security QC #8): undo data comes from the browser, so clip it and only keep
+# recorded times that fall inside the event, before put_back() turns it into rows.
+_RESTORE_TEXT = {'title': 200, 'duration': 50, 'kind': 50, 'description': 5000, 'notes': 5000,
+                 'performers': 5000, 'equipment': 5000}
+_RESTORE_MAX_SONGS = 100
+_RESTORE_MAX_INPUTS = 200
+
+
+def _restore_window(event_id: int):
+    from models import Event
+    ev = db.session.get(Event, event_id)
+    if not ev:
+        return None, None
+    # A row can't have run before its event existed (created_at is UTC, times are venue-local:
+    # a day's slack covers any offset) or in the future. Rehearsal runs ahead of show day stay valid.
+    first = min(t for t in (ev.created_at, ev.event_date) if t) if (ev.created_at or ev.event_date) else None
+    if first is None:
+        return None, None
+    return first - timedelta(days=1), datetime.now() + timedelta(minutes=5)
+
+
+def _restore_clean(d: dict, lo, hi) -> dict:
+    """A copy of one undo row with text clipped and out-of-range or inconsistent times dropped."""
+    out = {k: v for k, v in d.items() if k not in _RESTORE_TEXT and k not in ('started_at', 'ended_at')}
+    for k, n in _RESTORE_TEXT.items():
+        if d.get(k) is not None:
+            out[k] = _clip(d.get(k), n)
+    start, end = _dt(d.get('started_at')), _dt(d.get('ended_at'))
+    ok = lambda t: t is not None and lo is not None and lo <= t <= hi
+    if ok(start):
+        out['started_at'] = start.isoformat()
+        if ok(end) and end >= start:
+            out['ended_at'] = end.isoformat()
+    if isinstance(d.get('inputs'), list):
+        out['inputs'] = d['inputs'][:_RESTORE_MAX_INPUTS]
+    return out
+
+
 def put_back(event_id: int, data: dict) -> CrewRunItem:
     """Undo a delete: re-create a row from undo_data() in its old place, with its songs, recorded
     times and input-list uses. A song whose act has gone since comes back as an act at the end.
@@ -383,6 +421,8 @@ def put_back(event_id: int, data: dict) -> CrewRunItem:
     from models import InputChannel
     if not isinstance(data, dict) or not _clip(data.get('title')):
         raise ValueError('Nothing to put back')
+    lo, hi = _restore_window(event_id)
+    data = _restore_clean(data, lo, hi)
     parent_id = data.get('parent_id')
     parent = db.session.get(CrewRunItem, parent_id) if isinstance(parent_id, int) else None
     if not parent or parent.event_id != event_id or parent.parent_id is not None:
@@ -398,8 +438,10 @@ def put_back(event_id: int, data: dict) -> CrewRunItem:
     channels = {c.id for c in InputChannel.query.filter_by(event_id=event_id).all()}
     if parent_id is None:
         _inputs_from(data, row, channels)
-    for n, s in enumerate([s for s in songs or [] if isinstance(s, dict) and _clip(s.get('title'))], start=1):
-        db.session.add(_row_from(s, event_id, row.id, n))
+    songs = songs if isinstance(songs, list) else []
+    for n, s in enumerate([s for s in songs if isinstance(s, dict) and _clip(s.get('title'))][:_RESTORE_MAX_SONGS],
+                          start=1):
+        db.session.add(_row_from(_restore_clean(s, lo, hi), event_id, row.id, n))
     db.session.flush()
     renumber(event_id)
     return row

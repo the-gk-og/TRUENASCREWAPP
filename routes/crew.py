@@ -120,32 +120,53 @@ def dashboard():
 # Crew assignment
 # ---------------------------------------------------------------------------
 
+def _can_manage_crew(event) -> bool:
+    """Admins, and the person who created the event (the same rule as can_edit_event)."""
+    return bool(current_user.is_admin or (event.created_by and event.created_by == current_user.username))
+
+
 @crew_bp.route('/crew/assign', methods=['POST'])
 @login_required
 @crew_required
 def assign_crew():
-    data       = request.json
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON body'}), 400
+    try:
+        event_id = int(data.get('event_id'))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'event_id is required'}), 400
+    event = db.session.get(Event, event_id)
+    if not event:
+        return jsonify({'error': 'Event not found'}), 404
+    if not _can_manage_crew(event):
+        return jsonify({'error': 'Only an admin or the event\'s organiser can add crew'}), 403
+    user = find_user_by_username(str(data.get('crew_member') or '').strip()[:80])
+    if not user:
+        return jsonify({'error': 'No such person'}), 400
+    role = str(data.get('role') or '').strip()
+    if len(role) > 100:
+        return jsonify({'error': 'Role is too long (max 100 characters)'}), 400
+    if CrewAssignment.query.filter_by(event_id=event.id, crew_member=user.username).first():
+        return jsonify({'error': f'{user.shown_name} is already on this event'}), 400
     assignment = CrewAssignment(
-        event_id=data['event_id'],
-        crew_member=data['crew_member'],
-        role=data.get('role', ''),
+        event_id=event.id,
+        crew_member=user.username,
+        role=role,
         assigned_via='webapp',
     )
     db.session.add(assignment)
     db.session.commit()
 
-    user  = find_user_by_username(data['crew_member'])
-    event = Event.query.get(data['event_id'])
-    if user and event:
-        push_service.send_async([dict(user_id=user.id, kind='event_assigned', title=f'Added to {event.title}',
-                                      body=when_text(event), url=f'/events/{event.id}')])
-    if user and user.email and event:
+    push_service.send_async([dict(user_id=user.id, kind='event_assigned', title=f'Added to {event.title}',
+                                  body=when_text(event), url=f'/events/{event.id}')])
+    if user.email:
         send_crew_assignment_email(
             recipient_email=user.email, username=user.shown_name,
             event_title=event.title,
             event_date=when_text(event),
             event_location=event.location or 'TBD',
-            role=data.get('role', 'Crew Member'),
+            role=role or 'Crew Member',
             event_description=event.description or '',
         )
     return jsonify({'success': True, 'id': assignment.id})
@@ -156,6 +177,10 @@ def assign_crew():
 @crew_required
 def remove_crew(id):
     assignment = CrewAssignment.query.get_or_404(id)
+    event = db.session.get(Event, assignment.event_id)
+    if assignment.crew_member != current_user.username and not (event and _can_manage_crew(event)) \
+            and not current_user.is_admin:
+        return jsonify({'error': 'Permission denied'}), 403
     db.session.delete(assignment)
     db.session.commit()
     return jsonify({'success': True})
@@ -196,11 +221,15 @@ def assign_all_crew():
 @login_required
 @crew_required
 def resend_notification():
-    data       = request.json
+    data       = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON body'}), 400
     assignment = CrewAssignment.query.get(data.get('assignment_id'))
     event      = Event.query.get(data.get('event_id'))
-    if not assignment or not event:
+    if not assignment or not event or assignment.event_id != event.id:
         return jsonify({'error': 'Not found'}), 404
+    if not _can_manage_crew(event):
+        return jsonify({'error': 'Permission denied'}), 403
     user = find_user_by_username(assignment.crew_member)
     if user and user.email:
         send_event_reminder_email(

@@ -39,8 +39,11 @@ COOKIE        = 'sw_station'
 COOKIE_PATH   = '/station'
 PERSON_KEY    = 'station_person'
 PAIRING_TTL   = timedelta(minutes=30)
-PIN_MAX_FAILS = 5
-PIN_LOCK      = timedelta(minutes=5)
+PIN_MAX_FAILS = 5                       # wrong PINs in a row before a lock
+PIN_LOCK      = timedelta(minutes=5)    # first lock; each further lock doubles it ...
+PIN_LOCK_MAX  = timedelta(hours=24)     # ... up to a day. The count only resets on a good sign-in
+                                        # (PIN or badge) or a new PIN, so guessing a 4-digit PIN at
+                                        # a kiosk takes years instead of days.
 IDLE_MIN, IDLE_MAX, IDLE_DEFAULT = 30, 900, 90
 BADGE_PREFIX  = 'SWB'
 _PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'      # no 0/O, 1/I
@@ -252,6 +255,13 @@ def api_people(st):
     return _no_store(jsonify({'people': people}))
 
 
+def pin_lock_for(failures: int) -> timedelta | None:
+    """How long to lock PIN sign-in after this many wrong PINs in a row (None: not yet)."""
+    if failures < PIN_MAX_FAILS or failures % PIN_MAX_FAILS:
+        return None
+    return min(PIN_LOCK * (2 ** min(failures // PIN_MAX_FAILS - 1, 20)), PIN_LOCK_MAX)
+
+
 def _identified(st, user):
     _sign_in(st, user)
     from utils import log_security_event
@@ -273,6 +283,9 @@ def api_identify(st):
             if code.startswith(BADGE_PREFIX) and len(code) <= 64 else None
         if not badge or not may_use_station(badge.user):
             return jsonify({'error': 'Badge not recognised', 'code': 'bad_badge'}), 401
+        if badge.pin_failures or badge.locked_until:     # the badge proves who it is: clear a PIN lock
+            badge.pin_failures, badge.locked_until = 0, None
+            db.session.commit()
         return _identified(st, badge.user)
 
     try:
@@ -286,19 +299,31 @@ def api_identify(st):
     now = _utcnow()
     if badge.locked_until and badge.locked_until > now:
         mins = max(1, int((badge.locked_until - now).total_seconds() // 60) + 1)
-        return jsonify({'error': f'Too many wrong PINs. Try again in {mins} min or scan your badge',
+        wait = f'{mins} min' if mins <= 90 else f'{-(-mins // 60)} hours'
+        return jsonify({'error': f'Too many wrong PINs. Try again in {wait} or scan your badge',
                         'code': 'locked'}), 423
     if not check_password_hash(badge.pin_hash, pin):
         badge.pin_failures = (badge.pin_failures or 0) + 1
-        if badge.pin_failures >= PIN_MAX_FAILS:
-            badge.pin_failures = 0
-            badge.locked_until = now + PIN_LOCK
+        lock = pin_lock_for(badge.pin_failures)
+        if lock:
+            badge.locked_until = now + lock
         db.session.commit()
+        _log_wrong_pin(st, badge, lock)
         return jsonify({'error': 'Wrong PIN', 'code': 'bad_pin'}), 401
     badge.pin_failures = 0
     badge.locked_until = None
     db.session.commit()
     return _identified(st, badge.user)
+
+
+def _log_wrong_pin(st, badge, lock):
+    from flask import current_app
+    from utils import log_security_event
+    who = badge.user.username if badge.user else f'user {badge.user_id}'
+    msg = (f'Wrong PIN for {who} at scan station "{st.name}" '
+           f'({badge.pin_failures} in a row{f", PIN locked for {lock}" if lock else ""})')
+    current_app.logger.warning(msg)
+    log_security_event('SCAN_STATION_PIN_FAILED', username=who, description=msg)
 
 
 @scan_station_bp.route('/station/api/logout', methods=['POST'])

@@ -24,7 +24,7 @@ import re
 from datetime import datetime, timedelta
 from functools import wraps
 
-from flask import Blueprint, render_template, request, jsonify, send_file
+from flask import Blueprint, render_template, request, jsonify, send_file, has_request_context
 from flask_login import login_required, current_user
 from sqlalchemy import or_
 
@@ -660,6 +660,13 @@ def _shift_window(data: dict, event: Event):
     return start, end
 
 
+def _may_read_shift_notes(a: ShiftAssignment) -> bool:
+    """Admins and the person on the shift (outside a request, e.g. a background job: yes)."""
+    if not has_request_context() or current_user is None:
+        return True
+    return is_manager() or (current_user.is_authenticated and a.user_id == current_user.id)
+
+
 def serialize_assignment(a: ShiftAssignment) -> dict:
     s = a.shift
     return {
@@ -668,7 +675,9 @@ def serialize_assignment(a: ShiftAssignment) -> dict:
         'name': a.user.shown_name if a.user else '?', 'role': s.role or '',
         'start': s.shift_date.isoformat(timespec='minutes'),
         'end': s.shift_end_date.isoformat(timespec='minutes'),
-        'status': a.status, 'notes': a.notes or '',
+        'status': a.status,
+        # Shift notes can hold welfare details: only admins and the person themselves see them
+        'notes': (a.notes or '') if _may_read_shift_notes(a) else '',
     }
 
 

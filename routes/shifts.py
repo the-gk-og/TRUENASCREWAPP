@@ -81,7 +81,7 @@ def respond_to_shift(assignment_id):
         assignment.status = status
         assignment.responded_at = datetime.utcnow()
         if 'notes' in data:
-            assignment.notes = str(data.get('notes') or '').strip()
+            assignment.notes = str(data.get('notes') or '').strip()[:5000]
         if status == 'rejected':
             assignment.decline_reason = str(data.get('reason') or '').strip()[:500] or None
         else:
@@ -114,14 +114,33 @@ def reject_shift(shift_id):
 
 
 # --- Notes -----------------------------------------------------------------
+# Notes and tasks can hold welfare details, so only admins and the people on the shift may
+# read or add them.
+
+def _shift_for_member(shift_id):
+    """The shift, if the current user is an admin or assigned to it; otherwise None (caller 403s)."""
+    shift = Shift.query.get_or_404(shift_id)
+    if current_user.is_admin or any(a.user_id == current_user.id for a in shift.assignments):
+        return shift
+    return None
+
+
+_DENIED = ({'error': 'Only admins and the people on this shift can see its notes and tasks'}, 403)
+
 
 @shifts_bp.route('/shifts/<int:shift_id>/notes', methods=['POST'])
 @login_required
 @crew_required
 def add_shift_note(shift_id):
-    Shift.query.get_or_404(shift_id)
-    note = ShiftNote(shift_id=shift_id, created_by=current_user.username,
-                     content=(request.get_json(silent=True) or {}).get('content', ''))
+    if not _shift_for_member(shift_id):
+        return jsonify(_DENIED[0]), _DENIED[1]
+    data = request.get_json(silent=True)
+    content = str((data if isinstance(data, dict) else {}).get('content') or '').strip()
+    if not content:
+        return jsonify({'error': 'Note is empty'}), 400
+    if len(content) > 5000:
+        return jsonify({'error': 'Note is too long (max 5000 characters)'}), 400
+    note = ShiftNote(shift_id=shift_id, created_by=current_user.username, content=content)
     db.session.add(note)
     db.session.commit()
     return jsonify({'success': True, 'note_id': note.id})
@@ -131,7 +150,8 @@ def add_shift_note(shift_id):
 @login_required
 @crew_required
 def get_shift_notes(shift_id):
-    Shift.query.get_or_404(shift_id)
+    if not _shift_for_member(shift_id):
+        return jsonify(_DENIED[0]), _DENIED[1]
     notes = ShiftNote.query.filter_by(shift_id=shift_id).order_by(ShiftNote.created_at.desc()).all()
     return jsonify({'success': True, 'notes': [
         {'id': n.id, 'content': n.content, 'created_by': n.created_by, 'created_by_name': name_for(n.created_by),
@@ -156,11 +176,20 @@ def delete_shift_note(note_id):
 @login_required
 @crew_required
 def add_shift_task(shift_id):
-    Shift.query.get_or_404(shift_id)
-    data = request.get_json(silent=True) or {}
-    task = ShiftTask(shift_id=shift_id, title=data.get('title', ''),
-                     description=data.get('description', ''),
-                     assigned_to=data.get('assigned_to'), created_by=current_user.username)
+    shift = _shift_for_member(shift_id)
+    if not shift:
+        return jsonify(_DENIED[0]), _DENIED[1]
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    title = str(data.get('title') or '').strip()
+    if not title:
+        return jsonify({'error': 'Title is required'}), 400
+    assigned_to = str(data.get('assigned_to') or '').strip() or None
+    if assigned_to and not any(a.user and a.user.username == assigned_to for a in shift.assignments):
+        return jsonify({'error': 'A task can only go to someone on this shift'}), 400
+    task = ShiftTask(shift_id=shift_id, title=title[:200],
+                     description=str(data.get('description') or '').strip()[:5000],
+                     assigned_to=assigned_to, created_by=current_user.username)
     db.session.add(task)
     db.session.commit()
     return jsonify({'success': True, 'task_id': task.id})
@@ -170,7 +199,8 @@ def add_shift_task(shift_id):
 @login_required
 @crew_required
 def get_shift_tasks(shift_id):
-    Shift.query.get_or_404(shift_id)
+    if not _shift_for_member(shift_id):
+        return jsonify(_DENIED[0]), _DENIED[1]
     tasks = ShiftTask.query.filter_by(shift_id=shift_id).order_by(ShiftTask.created_at).all()
     return jsonify({'success': True, 'tasks': [
         {'id': t.id, 'title': t.title, 'description': t.description,
@@ -202,6 +232,8 @@ def update_shift_task(task_id):
                 value = str(value or '').strip()[:200]
                 if not value:
                     return jsonify({'error': 'Title is required'}), 400
+            elif field == 'description':
+                value = str(value or '').strip()[:5000]
             setattr(task, field, value)
     db.session.commit()
     return jsonify({'success': True})
