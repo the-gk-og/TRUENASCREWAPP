@@ -49,6 +49,15 @@
   {% elif x.a.status not in ('accepted', 'confirmed') %}{% set ns.waiting = ns.waiting + 1 %}{% endif %}
 {% endfor %}{% endfor %}
 {% set tasks_done = tasks|selectattr('done')|list|length %}
+{# Phones: in the three-across tab grid a long label ("Running order 6") is wider than its cell
+   at 360-375px and was cut off at both ends. Let it wrap onto two lines instead.
+   (Belongs with the .ev-tabs rules in showwise.css when that file is next edited.) #}
+<style>
+  @media (max-width: 700px) {
+    .ev-tabs button { display: block; align-content: center; white-space: normal; line-height: 1.2; text-align: center; padding: .3rem .3rem; }
+    .ev-tabs button .n { display: inline-block; white-space: nowrap; }
+  }
+</style>
 <nav class="ev-tabs" role="tablist" aria-label="Event sections">
   <button type="button" role="tab" data-tab="overview" aria-selected="true">Overview</button>
   <button type="button" role="tab" data-tab="team" aria-selected="false">Team <span class="n">{{ team|length }}</span></button>
@@ -528,7 +537,14 @@ function showTab(name, push) {
   document.querySelectorAll('.ev-pane').forEach((p) => { p.hidden = p.dataset.pane !== name; });
   if (push) history.replaceState(null, '', name === 'overview' ? location.pathname + location.search : '#' + name);
   const on = document.querySelector(`.ev-tabs [data-tab="${name}"]`);
-  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // Bring the whole tab (label and count) into view by scrolling the tab strip itself, with a
+  // little room either side; scrollIntoView left it half cut off on phones ("unning order 6").
+  const strip = on && on.parentElement;
+  if (strip && strip.scrollWidth > strip.clientWidth) {
+    const pad = 24, left = on.offsetLeft - strip.offsetLeft, right = left + on.offsetWidth;
+    if (left - pad < strip.scrollLeft) strip.scrollLeft = Math.max(0, left - pad);
+    else if (right + pad > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right + pad - strip.clientWidth;
+  }
 }
 document.addEventListener('click', (e) => {
   const t = e.target.closest('.ev-tabs [data-tab], [data-goto]');

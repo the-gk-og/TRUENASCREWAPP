@@ -8,7 +8,7 @@
 </div>
 
 <!-- Tab Navigation -->
-<div style="display: flex; gap: 0; border-bottom: 2px solid var(--border); margin-bottom: 2rem; overflow-x: auto;">
+<div class="settings-tabs" style="display: flex; gap: 0; border-bottom: 2px solid var(--border); margin-bottom: 2rem; overflow-x: auto;">
     <button class="settings-tab active" onclick="switchTab('security')" id="tab-security">
         <i class="fas fa-shield-alt"></i> Security
     </button>
@@ -351,12 +351,26 @@
                     <span class="toggle-slider"></span>
                 </label>
             </div>
+            <div id="pushFix" class="push-fix" hidden>
+                <p style="margin:.75rem 0 .4rem;font-weight:600;color:var(--text-primary)">How to turn them back on</p>
+                <ul>
+                    <li><strong>Android (Chrome):</strong> tap the icon left of the address bar (a lock or sliders) &rarr; <em>Permissions</em> (or <em>Site settings</em>) &rarr; <em>Notifications</em> &rarr; <em>Allow</em>. Then reload this page.</li>
+                    <li><strong>iPhone / iPad:</strong> open ShowWise from its Home Screen icon (Share &rarr; <em>Add to Home Screen</em> first if there isn't one), then iPhone <em>Settings</em> &rarr; <em>Notifications</em> &rarr; <em>ShowWise</em> &rarr; <em>Allow Notifications</em>.</li>
+                    <li><strong>Computer:</strong> click the icon left of the address bar &rarr; <em>Notifications</em> &rarr; <em>Allow</em>, then reload.</li>
+                </ul>
+            </div>
+            <p style="margin:.75rem 0 0;font-size:.85rem"><a href="{{ url_for('help.topic', slug='notifications') }}"><i class="fas fa-circle-question"></i> Help with notifications, step by step</a></p>
             <button type="button" class="btn btn-secondary" id="pushTestBtn" onclick="sendTestPush()"
                     style="display:none;margin-top:1rem;"><i class="fas fa-paper-plane"></i> Send a test</button>
         </div>
         <h4 style="margin:0 0 0.5rem;color:var(--text-primary);font-size:0.95rem;">What to notify me about</h4>
         <p style="margin:0 0 0.75rem;color:var(--text-secondary);font-size:0.85rem;">Applies to all your devices. Email is not affected.</p>
         <div id="pushKinds"></div>
+        <div id="pushKindsAdmin" hidden>
+            <h4 style="margin:1.25rem 0 0.25rem;color:var(--text-primary);font-size:0.95rem;">Shifts you look after</h4>
+            <p style="margin:0 0 0.75rem;color:var(--text-secondary);font-size:0.85rem;">Because you're an admin, or chosen to hear about shift cover.</p>
+            <div id="pushKindsAdminList"></div>
+        </div>
     </div>
 </div>
 
@@ -513,9 +527,13 @@
         <div class="cb-info-box" style="margin-top: 1.25rem;">
             <i class="fas fa-info-circle"></i>
             <div>
-                <strong>Google Calendar:</strong> open calendar.google.com &rarr; <em>Other calendars &plus;</em> &rarr; <em>From URL</em>, paste the link. Google refreshes every few hours.<br>
-                <strong>Apple Calendar (iPhone / Mac):</strong> tap <em>Add to Apple / Outlook</em>, or <em>File &rarr; New Calendar Subscription</em> and paste the link.<br>
-                <strong>Outlook:</strong> <em>Add calendar &rarr; Subscribe from web</em> and paste the link.
+                <strong>iPhone:</strong> tap <em>Add to Apple / Outlook</em> next to the link, then <em>Subscribe</em>. It appears in the Calendar app.<br>
+                <strong>Android (Google Calendar):</strong> the Google Calendar phone app can't add a link itself. Do this once on a computer
+                (or in your phone's browser with <em>Desktop site</em> turned on): <em>Copy</em> the link, open calendar.google.com &rarr;
+                <em>Other calendars &plus;</em> &rarr; <em>From URL</em>, paste it, <em>Add calendar</em>. It then shows in the app on your phone
+                (if not: app menu &rarr; Settings &rarr; the new calendar &rarr; turn on <em>Sync</em>). Google refreshes every few hours.<br>
+                <strong>Outlook:</strong> <em>Add calendar &rarr; Subscribe from web</em> and paste the link.<br>
+                <strong>Mac:</strong> <em>File &rarr; New Calendar Subscription</em> and paste the link.
             </div>
         </div>
         <div style="margin-top: 1.25rem;">
@@ -693,6 +711,12 @@
 }
 .settings-tab:hover { color: var(--primary); }
 .settings-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+/* On a phone the tabs wrap onto two rows instead of scrolling sideways out of sight */
+@media (max-width: 700px) {
+    .settings-tabs { flex-wrap: wrap; overflow-x: visible !important; }
+    .settings-tab { padding: 0.7rem 0.8rem; }
+}
+.push-fix ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .85rem; color: var(--text-secondary); }
 .tab-badge {
     padding: 0.15rem 0.5rem; border-radius: 8px;
     font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
@@ -1184,6 +1208,7 @@ function paintPush(on, msg) {
     t.checked = !!on;
     document.getElementById('pushStatus').textContent = msg;
     document.getElementById('pushTestBtn').style.display = on ? '' : 'none';
+    document.getElementById('pushFix').hidden = true;
 }
 async function refreshPush() {
     const t = document.getElementById('pushToggle');
@@ -1194,7 +1219,8 @@ async function refreshPush() {
         return;
     }
     if (Notification.permission === 'denied') {
-        paintPush(false, 'Notifications are blocked for this site. Allow them in your browser settings, then reload.');
+        paintPush(false, 'Notifications are blocked for ShowWise on this device. To turn them on, allow them for this site:');
+        document.getElementById('pushFix').hidden = false;
         return;
     }
     t.disabled = false;
@@ -1236,11 +1262,13 @@ async function sendTestPush() {
               r.sent ? 'success' : 'error');
 }
 async function loadPushKinds() {
-    const box = document.getElementById('pushKinds');
+    const mine = document.getElementById('pushKinds'), admin = document.getElementById('pushKindsAdminList');
     const d = await fetch('/push/preferences').then(r => r.json()).catch(() => null);
     if (!d) return;
-    box.innerHTML = '';
+    mine.innerHTML = ''; admin.innerHTML = '';
+    document.getElementById('pushKindsAdmin').hidden = !d.kinds.some(k => k.group === 'look_after');
     d.kinds.forEach(k => {
+        const box = k.group === 'look_after' ? admin : mine;
         const row = document.createElement('div');
         row.className = 'push-kind';
         row.innerHTML = '<div><strong></strong><span></span></div><label class="toggle-switch"><input type="checkbox"><span class="toggle-slider"></span></label>';
@@ -1252,7 +1280,9 @@ async function loadPushKinds() {
         input.addEventListener('change', async () => {
             const r = await fetch('/push/preferences', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
                                                          body: JSON.stringify({ kinds: { [k.key]: input.checked } }) });
-            if (!r.ok) { input.checked = !input.checked; showAlert('Could not save', 'error'); }
+            if (!r.ok) { input.checked = !input.checked; showAlert('Could not save', 'error'); return; }
+            const msg = `${k.label}: ${input.checked ? 'on' : 'off'}. Saved.`;
+            if (window.SW && SW.toast) SW.toast(msg); else showAlert(msg, 'success');
         });
         box.appendChild(row);
     });

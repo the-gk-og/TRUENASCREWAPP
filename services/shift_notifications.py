@@ -131,6 +131,26 @@ def _send_all(users, subject, html, text) -> int:
     return sent
 
 
+def _push(users, title, swap, body_prefix='', url='/crew/my-schedule#swaps'):
+    """Web Push for a swap (people who turned on "Shift swaps"). Never raises."""
+    try:
+        from services.push_service import send_async
+        shift = swap.assignment.shift
+        ev = shift.event
+        name = (shift.title or '').strip() or shift.role or 'Shift'
+        body = f"{body_prefix}{name} · {ev.title if ev else 'Event'} · {_when(shift)}"
+        seen = set()
+        jobs = []
+        for u in users:
+            if u and u.id not in seen:
+                seen.add(u.id)
+                jobs.append(dict(user_id=u.id, kind='shift_swap', title=title, body=body, url=url))
+        if jobs:
+            send_async(jobs)
+    except Exception as exc:
+        print(f'⚠️  Shift swap push failed: {exc}')
+
+
 def swap_admin_recipients(swap) -> list[User]:
     """Who approves swaps: the people chosen under Admin Console → Notifications for shift
     cover, or every admin when nobody is chosen."""
@@ -150,6 +170,7 @@ def notify_swap_offered(swap) -> int:
             return 0
         who = swap.offered_by.shown_name
         html, text = _swap_email('Can you take a shift?', f'{who} is offering you their shift.', swap)
+        _push(User.query.filter(User.id.in_(ids)).all(), f'{who} is offering you a shift', swap)
         return _send_all(User.query.filter(User.id.in_(ids)).all(), f'Shift offered to you by {who}', html, text)
     except Exception as exc:
         print(f'⚠️  Shift swap notification failed: {exc}')
@@ -163,6 +184,8 @@ def notify_swap_claimed(swap) -> int:
         html, text = _swap_email('Shift swap waiting for approval',
                                  f'{who} wants to take this shift. Approve or reject it on My schedule.', swap)
         n = _send_all(swap_admin_recipients(swap), f'Shift swap to approve: {who}', html, text)
+        _push(swap_admin_recipients(swap), f'Swap to approve: {who}', swap)
+        _push([swap.offered_by], f'{who} has claimed your shift', swap, 'An admin will approve it. ')
         html, text = _swap_email('Someone wants your shift',
                                  f'{who} has claimed the shift you offered. An admin will approve it.', swap)
         return n + _send_all([swap.offered_by], 'Your shift has been claimed', html, text)
@@ -181,6 +204,7 @@ def notify_swap_decided(swap) -> int:
             html, text = _swap_email('Shift swap not approved',
                                      'The shift stays with the person who offered it.', swap, '#991b1b')
             subject = 'Shift swap not approved'
+        _push([swap.offered_by, swap.claimed_by], subject, swap)
         return _send_all([swap.offered_by, swap.claimed_by], subject, html, text)
     except Exception as exc:
         print(f'⚠️  Shift swap notification failed: {exc}')

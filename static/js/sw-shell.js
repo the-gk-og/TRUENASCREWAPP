@@ -28,20 +28,49 @@
   const input = $('#swSearchInput'), box = $('#swSearchResults');
   if (input && box) {
     let timer = 0, seq = 0, hits = [], on = -1;
+    // It finds more than gear now: say so (the template's text predates people and help)
+    input.placeholder = 'Search gear, events, people, help…';
+    input.setAttribute('aria-label', 'Search gear, events, consumables, people and help');
     const close = () => { box.hidden = true; on = -1; };
     const paint = () => box.querySelectorAll('.sw-gs-hit').forEach((a, i) => a.classList.toggle('on', i === on));
+    // Wide enough to read on a phone: the box spans the screen (minus a gutter) instead of
+    // the search field, and each hit puts its detail line under the title.
+    // (Move these rules into showwise.css when that file is next edited.)
+    if (!document.getElementById('swGsWide')) {
+      const st = document.createElement('style');
+      st.id = 'swGsWide';
+      st.textContent = '.sw-gs-results.wide{width:min(520px,calc(100vw - 16px));right:auto}'
+        + '.sw-gs-results.wide .sw-gs-hit{flex-direction:column;align-items:stretch;gap:.1rem;padding:.55rem .75rem;min-height:44px;justify-content:center}'
+        + '.sw-gs-results.wide .sw-gs-hit small{margin-left:0;max-width:none;white-space:normal}'
+        + '.sw-gs-foot{display:flex;flex-wrap:wrap;gap:.25rem .9rem;padding:.6rem .75rem;border-top:1px solid var(--border);font-size:.88rem}'
+        + '.sw-gs-foot a{color:var(--primary);font-weight:600;text-decoration:none;padding:.35rem 0}';
+      document.head.appendChild(st);
+    }
+    const place = () => {
+      box.classList.add('wide');
+      const r = input.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+      if (vw < 640) {               // phone: pin under the top bar, full width
+        box.style.position = 'fixed'; box.style.top = Math.round(r.bottom + 6) + 'px';
+        box.style.left = '8px'; box.style.width = (vw - 16) + 'px';
+      } else {
+        box.style.position = box.style.top = box.style.left = box.style.width = '';
+      }
+    };
+    const foot = (q) => `<div class="sw-gs-foot"><a href="/help?q=${encodeURIComponent(q)}"><i class="fas fa-circle-question"></i> Search Help for “${esc(q)}”</a>`
+      + `<a href="/consumables"><i class="fas fa-boxes-stacked"></i> Consumables</a></div>`;
     const show = (groups, q) => {
       hits = [];
       if (!groups.length) {
-        box.innerHTML = `<div class="sw-gs-empty">Nothing matches “${esc(q)}”.</div>`;
+        box.innerHTML = `<div class="sw-gs-empty">Nothing matches “${esc(q)}”. Try fewer words, or:</div>` + foot(q);
       } else {
         box.innerHTML = groups.map((g) => `<div class="sw-gs-group">${esc(g.label)}</div>` + g.hits.map((h) => {
           hits.push(h);
-          return `<a class="sw-gs-hit" href="${esc(h.url)}"><span>${esc(h.title)}</span><small>${esc(h.meta || '')}</small></a>`;
-        }).join('')).join('');
+          return `<a class="sw-gs-hit" href="${esc(h.url)}"><span>${esc(h.title)}</span>${h.meta ? `<small>${esc(h.meta)}</small>` : ''}</a>`;
+        }).join('')).join('') + foot(q);
       }
-      on = -1; box.hidden = false;
+      on = -1; place(); box.hidden = false;
     };
+    window.addEventListener('resize', () => { if (!box.hidden) place(); });
     const run = async () => {
       const q = input.value.trim();
       if (q.length < 2) return close();
@@ -422,19 +451,52 @@
   const QKEY = 'showwise-scan-queue';
   const readQueue = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch (e) { return []; } };
   const offlineBar = $('#swOffline');
-  let reachable = navigator.onLine;       // navigator.onLine says "has wifi", not "can reach ShowWise": ask the server
-  async function checkConnection() {
+  const realFetch = window.fetch.bind(window);
+  // navigator.onLine only says "has wifi", not "can reach ShowWise" (venue wifi with no
+  // internet, or the server is down), so ask the server, and watch the page's own requests.
+  let reachable = navigator.onLine, checking = null;
+  function checkConnection() {
+    if (checking) return checking;
     const was = reachable;
-    try { await fetch('/sw.js', { method: 'HEAD', cache: 'no-store' }); reachable = true; }
-    catch (e) { reachable = false; }
-    paintOffline();
-    if (reachable && !was) sendQueuedScans();
+    checking = (async () => {
+      try {
+        const r = await realFetch('/sw.js', { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' });
+        reachable = r.status < 502;            // a proxy's 502/503/504 means ShowWise itself isn't answering
+      } catch (e) { reachable = false; }
+      checking = null;
+      paintOffline();
+      if (reachable && !was) sendQueuedScans();
+    })();
+    return checking;
   }
+  // Any of the page's own requests failing at the network level (or a proxy saying the app is
+  // down) makes us check; one getting through clears the bar straight away.
+  window.fetch = function (resource, init) {
+    const p = realFetch(resource, init);
+    const url = typeof resource === 'string' ? resource : (resource && resource.url) || '';
+    if (!/^[a-z]+:/i.test(url) || url.startsWith(location.origin)) {
+      p.then((r) => {
+        if (r.status >= 502 && r.status <= 504) checkConnection();
+        else if (!reachable) checkConnection();
+      }, (e) => { if (!(e && e.name === 'AbortError')) checkConnection(); });
+    }
+    return p;
+  };
   function paintOffline() {
     if (!offlineBar) return;
     offlineBar.hidden = reachable;
+    if (reachable) return;
+    const head = offlineBar.querySelector('strong');
     const n = readQueue().length;
-    $('#swOfflineQueue').textContent = n ? `${n} scan${n === 1 ? ' is' : 's are'} saved here and will be sent when it comes back.` : '';
+    const queued = n ? ` ${n} scan${n === 1 ? ' is' : 's are'} saved here and will be sent when it comes back.` : '';
+    if (navigator.onLine) {
+      if (head) head.textContent = 'Can’t reach ShowWise.';
+      if (head && head.nextSibling) head.nextSibling.textContent = ' You have a connection, but ShowWise isn’t answering (venue wifi with no internet?). Changes won’t save until it’s back.';
+    } else {
+      if (head) head.textContent = 'No connection.';
+      if (head && head.nextSibling) head.nextSibling.textContent = ' Pages you’ve opened before still work, but changes won’t save until you’re back online.';
+    }
+    $('#swOfflineQueue').textContent = queued;
   }
   let sending = false;
   async function sendQueuedScans() {
@@ -456,9 +518,13 @@
   }
   window.addEventListener('online', checkConnection);
   window.addEventListener('offline', () => { reachable = false; paintOffline(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkConnection(); });
   paintOffline();
   checkConnection().then(sendQueuedScans);
-  setInterval(() => { if (!reachable && !document.hidden) checkConnection(); }, 20000);
+  // Re-check every 15 s while it's down, and now and then while it's up (pages that make no
+  // requests of their own would otherwise never notice the server has gone)
+  let ticks = 0;
+  setInterval(() => { ticks++; if (!document.hidden && (!reachable || ticks % 4 === 0)) checkConnection(); }, 15000);
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {

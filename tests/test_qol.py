@@ -67,9 +67,15 @@ def test_dashboard_card(app, alice):
 
 
 def test_dashboard_card_prefers_shift_location_and_hides_directions_without_one(app, alice):
-    add_shift('alice', datetime.now() + timedelta(hours=5), location='Town Hall', shift_location='Loading dock')
+    add_shift('alice', datetime.now() + timedelta(hours=5), location='Town Hall', shift_location='Loading dock, 12 Smith St')
     html = alice.get('/dashboard').get_data(as_text=True)
-    assert 'query=Loading%20dock' in html
+    assert 'query=Loading%20dock%2C%2012%20Smith%20St' in html
+
+    # A room name isn't an address: a map search for "Main Hall" finds somewhere random (QC #22)
+    ShiftAssignment.query.delete()
+    add_shift('alice', datetime.now() + timedelta(hours=5), location='Main Hall')
+    html = alice.get('/dashboard').get_data(as_text=True)
+    assert 'Main Hall' in html and 'Directions' not in html
 
     ShiftAssignment.query.delete()
     add_shift('alice', datetime.now() + timedelta(hours=5), location=None)

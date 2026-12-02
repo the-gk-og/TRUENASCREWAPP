@@ -43,6 +43,17 @@ def _md(text: str) -> str:
     return str(render_markdown(text))
 
 
+def _same_as_a_time(e, start: datetime) -> bool:
+    """The event's own Starts time is usually also one of its labeled times ("Show", 6:30 PM):
+    list it once, as the labeled time, rather than twice."""
+    return any(t.start_time == start for t in e.times)
+
+
+def _shift_name(shift) -> str:
+    """A shift's own name ("Bump-in crew"), falling back to its role."""
+    return (shift.title or '').strip() or (shift.role or '').strip() or 'Shift'
+
+
 def _iso(dt: datetime, all_day: bool = False) -> str:
     return dt.date().isoformat() if all_day else dt.isoformat(timespec='minutes')
 
@@ -162,6 +173,8 @@ def _event_items(start: datetime, end: datetime, manager: bool) -> list[dict]:
         e_end = event_end(e)
         if not (e.event_date < end and e_end > start):
             continue                          # only a labeled time is in this window
+        if not e.all_day and _same_as_a_time(e, e.event_date):
+            continue                          # already listed as that labeled time
         all_day = bool(e.all_day)
         classes = ['cal-event']
         if e.id in mine:
@@ -213,7 +226,7 @@ def _shift_items(start, end, mode: str, manager: bool) -> list[dict]:
     for a, shift, event, user in q.order_by(Shift.shift_date).all():
         declined = a.status == 'rejected'
         confirmed = a.status in ('accepted', 'confirmed')
-        role = shift.role or 'Shift'
+        role = _shift_name(shift)
         title = f'{role} · {event.title}' if scope == 'mine' else f'{user.shown_name}: {role}'
         classes = ['cal-shift', 'cal-shift-confirmed' if confirmed else
                    'cal-shift-declined' if declined else 'cal-shift-pending']
@@ -229,6 +242,7 @@ def _shift_items(start, end, mode: str, manager: bool) -> list[dict]:
             'extendedProps': {
                 'kind': 'shift', 'assignment_id': a.id, 'event_id': event.id,
                 'event_title': event.title, 'username': user.username, 'name': user.shown_name, 'role': shift.role or '',
+                'shift_name': _shift_name(shift),
                 'status': a.status, 'notes': a.notes or '', 'location': shift.location or event.location or '',
                 'mine': user.id == current_user.id,
                 'when': fmt_range(shift.shift_date, shift.shift_end_date),
@@ -457,7 +471,8 @@ def _build_ics(user: User, site_url: str, everything: bool) -> str:
             desc.append('Schedule:\n' + '\n'.join(f"- {s.scheduled_time:%I:%M %p} {s.title}" for s in sched))
         url = f'{site_url}/cast-events/{e.id}' if as_cast else f'{site_url}/events/{e.id}'
         desc.append(f'Open in ShowWise: {url}')
-        items = [(f'event-{e.id}@showwise', e.title, e.event_date, event_end(e), bool(e.all_day))]
+        items = [] if (not e.all_day and _same_as_a_time(e, e.event_date)) else \
+            [(f'event-{e.id}@showwise', e.title, e.event_date, event_end(e), bool(e.all_day))]
         items += [(f'event-{e.id}-t{t.id}@showwise', time_title(e, t), t.start_time, t.end_time, False)
                   for t in times_for(e)]
         for uid, title, t_start, t_end, t_all_day in items:
@@ -477,11 +492,14 @@ def _build_ics(user: User, site_url: str, everything: bool) -> str:
                 .order_by(Shift.shift_date).all())
         for a, shift, e in rows:
             confirmed = a.status in ('accepted', 'confirmed')
-            role = shift.role or 'Crew'
+            role = _shift_name(shift)
             body += ['BEGIN:VEVENT', f'UID:shift-{a.id}@showwise', f'DTSTAMP:{_stamp(a.assigned_at)}']
             body += _dt_lines(shift.shift_date, shift.shift_end_date, tz)
-            body.append(f'SUMMARY:{_esc(f"{role} shift · {e.title}")}')
+            label = role if 'shift' in role.lower() else f'{role} shift'
+            body.append(f'SUMMARY:{_esc(f"{label} · {e.title}")}')
             desc = [f'Your shift ({"confirmed" if confirmed else "awaiting your response"})', f'Event: {e.title}']
+            if shift.role and shift.role != role:
+                desc.append(f'Role: {shift.role}')
             if a.notes:
                 desc.append(f'Notes: {a.notes}')
             desc.append(f'Open in ShowWise: {site_url}/events/{e.id}')
