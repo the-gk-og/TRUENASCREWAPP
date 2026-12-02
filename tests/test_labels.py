@@ -166,12 +166,24 @@ def test_every_label_qr_resolves_at_the_scan_pages(app, admin, gear, content):
     labels += collect_labels({'source': 'case', 'case_id': gear})[0]
     labels.append(type_label(Equipment.query.filter_by(barcode='MIC').first()))
     opts = ls.Options(qr_content=content, base_url='https://crew.example.org')
-    for label in labels:
-        kind, hit = resolve_code(ls.qr_data(label, opts))
-        if label.kind == 'type':
-            assert kind == 'type' and hit.barcode == label.code
-        else:
-            assert kind == 'unit' and hit.asset_tag == label.code
+    with app.test_request_context(base_url='https://crew.example.org'):
+        for label in labels:
+            kind, hit = resolve_code(ls.qr_data(label, opts))
+            if label.kind == 'type':
+                assert kind == 'type' and hit.barcode == label.code
+            else:
+                assert kind == 'unit' and hit.asset_tag == label.code
+    # Another ShowWise site's sticker (a borrowed item) never moves our item with the same id
+    with app.test_request_context(base_url='https://crew.example.org'):
+        kind, err = resolve_code(f'https://another-venue.example.net{labels[0].link}')
+        assert kind is None and 'another site' in err
+    # Labels printed from an internal address still scan on the public one
+    from routes.unit_tracking import remember_label_host
+    with app.test_request_context(base_url='http://192.168.1.20:5000'):
+        remember_label_host('http://192.168.1.20:5000')
+        db.session.commit()
+    with app.test_request_context(base_url='https://crew.example.org'):
+        assert resolve_code(f'http://192.168.1.20:5000{labels[0].link}')[0] in ('unit', 'type')
 
 
 def test_scanning_a_printed_case_label_checks_the_case_out(app, admin, gear):

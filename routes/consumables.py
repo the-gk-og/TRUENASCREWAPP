@@ -43,6 +43,19 @@ def _detach_event_usage(mapper, connection, target):
 # Helpers
 # ---------------------------------------------------------------------------
 
+def venue_time(dt):
+    """Movements are stamped in UTC (created_at); show them in the venue's time like everything else."""
+    from routes.unit_tracking import utc_to_venue
+    return utc_to_venue(dt)
+
+
+@consumables_bp.app_template_filter('venue')
+def _venue_filter(dt):
+    return venue_time(dt)
+
+
+KIND_LABELS = {'use': 'Used', 'restock': 'Restocked', 'count': 'Stock count', 'correction': 'Undone'}
+
 def low_stock_items():
     """Consumables at or below their low level, emptiest (relative to the level) first."""
     items = Consumable.query.filter(Consumable.low_threshold > 0,
@@ -90,7 +103,8 @@ def _move_dict(m):
     return {
         'id': m.id, 'kind': m.kind, 'change': m.change, 'quantity_after': m.quantity_after,
         'event_id': m.event_id, 'event_title': m.event_title or '', 'note': m.note or '',
-        'by': m.by_username or '', 'at': m.created_at.strftime('%d %b %Y, %H:%M') if m.created_at else '',
+        'by': m.by_username or '', 'at': venue_time(m.created_at).strftime('%d %b %Y, %H:%M') if m.created_at else '',
+        'kind_label': KIND_LABELS.get(m.kind, m.kind),
         'consumable_id': m.consumable_id,
     }
 
@@ -100,8 +114,10 @@ def _int(value, name, minimum=0, required=True):
         if required:
             raise ValueError(f'{name} is required')
         return None
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise ValueError(f'{name} must be a whole number')
     try:
-        n = int(value)
+        n = int(value) if isinstance(value, (int, float)) else int(str(value).strip())
     except (TypeError, ValueError):
         raise ValueError(f'{name} must be a whole number')
     if n < minimum or n > MAX_STEP:
@@ -259,8 +275,12 @@ def labels():
     items = q.order_by(func.lower(Consumable.name)).all()
     if not items:
         abort(404)
-    labels = [(c, _qr_data_uri(url_for('consumables.consumable_detail', cid=c.id, _external=True)))
+    from routes.unit_tracking import public_base_url, remember_label_host
+    base = public_base_url()
+    labels = [(c, _qr_data_uri(base + url_for('consumables.consumable_detail', cid=c.id)))
               for c in items]
+    remember_label_host(base)
+    db.session.commit()
     return render_template('crew/consumables_labels.html', labels=labels)
 
 
@@ -398,20 +418,31 @@ def stock_count(cid):
 @login_required
 @crew_required
 def undo_movement(mid):
-    """Take back your own last change to an item, within a few minutes (wrong button in a hurry)."""
+    """Take back the last change to an item. Your own change in the last few minutes (wrong
+    button in a hurry) simply disappears. An admin can undo older changes or someone else's,
+    but that is written down as a correction, so the history still shows what happened."""
     m = ConsumableMovement.query.get_or_404(mid)
     c = m.consumable
     latest = c.movements.first()
-    if m.by_username != current_user.username and not current_user.is_admin:
+    mine = m.by_username == current_user.username
+    fresh = m.created_at is not None and datetime.utcnow() - m.created_at <= UNDO_WINDOW
+    if not mine and not current_user.is_admin:
         return jsonify({'error': 'You can only undo your own changes'}), 403
     if latest is None or latest.id != m.id:
         return jsonify({'error': 'Something else has changed this item since. Use or restock to correct it'}), 409
-    if not current_user.is_admin and (m.created_at is None or datetime.utcnow() - m.created_at > UNDO_WINDOW):
+    if not fresh and not current_user.is_admin:
         return jsonify({'error': 'Too late to undo that. Use or restock to correct it'}), 409
-    c.quantity = max(0, c.quantity - m.change)
-    db.session.delete(m)
-    db.session.commit()
-    return jsonify({'success': True, 'item': _item_dict(c)})
+    if mine and fresh:
+        c.quantity = max(0, c.quantity - m.change)
+        db.session.delete(m)
+        db.session.commit()
+        return jsonify({'success': True, 'item': _item_dict(c)})
+    who = m.by_username or 'someone'
+    when = venue_time(m.created_at).strftime('%d %b %H:%M') if m.created_at else ''
+    what = KIND_LABELS.get(m.kind, m.kind).lower()
+    mv = _change_stock(c, 'correction', -m.change,
+                       note=f'Undid {who}’s {what} of {abs(m.change)} ({when})')
+    return jsonify({'success': True, 'item': _item_dict(c), 'movement': _move_dict(mv)})
 
 
 @consumables_bp.route('/consumables/event/<int:event_id>/json')

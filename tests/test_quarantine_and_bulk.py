@@ -92,8 +92,8 @@ def test_summary_counts(app, admin, alice, mic, tape):
     assert alice.post(f'/equipment/unit/{tag("MIC-02").id}/quarantine', json={'reason': 'Dented grille'}).status_code == 200
     assert alice.post('/equipment/checkout/bulk', json={'event_id': ev, 'equipment_id': tape, 'quantity': 4}).status_code == 200
     s = equipment_summaries(Equipment.query.all())
-    assert s[mic] == {'owned': 3, 'available': 1, 'out': 1, 'quarantined': 1, 'repair': 0}
-    assert s[tape] == {'owned': 10, 'available': 6, 'out': 4, 'quarantined': 0, 'repair': 0}
+    assert s[mic] == {'owned': 3, 'available': 1, 'out': 1, 'quarantined': 1, 'repair': 0, 'missing': 0}
+    assert s[tape] == {'owned': 10, 'available': 6, 'out': 4, 'quarantined': 0, 'repair': 0, 'missing': 0}
     assert admin.get('/equipment').status_code == 200
     assert admin.get(f'/equipment/{mic}').status_code == 200
     assert admin.get(f'/equipment/{tape}').status_code == 200
@@ -134,7 +134,7 @@ def test_group_label_asks_which_item(app, alice, mic):
     j = r.get_json()
     assert r.status_code == 409 and j['conflict'] == 'choose_unit' and j['equipment']['id'] == mic
     assert [u['asset_tag'] for u in j['units']] == ['MIC-01', 'MIC-02', 'MIC-03']
-    r = scan(alice, ev, f'http://x.test/equipment/{mic}/view')          # the QR on the group label
+    r = scan(alice, ev, f'http://localhost/equipment/{mic}/view')          # the QR on the group label
     assert r.get_json()['conflict'] == 'choose_unit'
     r = scan(alice, ev, unit_id=j['units'][1]['id'])
     assert r.status_code == 200 and r.get_json()['action'] == 'out'
@@ -353,6 +353,8 @@ def test_undo_your_own_scan(app, admin, alice, mic):
     assert UnitCheckout.query.count() == 0
 
     cid = scan(alice, ev, 'MIC-01').get_json()['checkout']['id']
+    assert scan(alice, ev, 'MIC-01').get_json()['conflict'] == 'just_out'      # scanned twice at once
+    UnitCheckout.query.get(cid).checked_out_at -= timedelta(minutes=1); db.session.commit()
     assert scan(alice, ev, 'MIC-01').get_json()['action'] == 'return'
     assert undo(alice, cid, 'return').status_code == 200         # scanned back by mistake: out again
     assert tag('MIC-01').open_checkout.id == cid

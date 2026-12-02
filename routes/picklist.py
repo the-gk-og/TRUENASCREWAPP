@@ -169,22 +169,57 @@ def picklist_state():
     return resp
 
 
+MAX_LINE_QTY = 10000
+
+
+def clean_line_quantity(value):
+    """A pick list quantity: a whole number from 1 to MAX_LINE_QTY, else ValueError."""
+    if isinstance(value, bool):
+        raise ValueError('Quantity must be a whole number')
+    if isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError('Quantity must be a whole number')
+        value = int(value)
+    try:
+        n = int(str(value).strip())
+    except (TypeError, ValueError):
+        raise ValueError('Quantity must be a whole number')
+    if not 1 <= n <= MAX_LINE_QTY:
+        raise ValueError(f'Quantity must be between 1 and {MAX_LINE_QTY}')
+    return n
+
+
 @picklist_bp.route('/picklist/add', methods=['POST'])
 @login_required
 @crew_required
 def add_picklist_item():
-    data         = request.json
+    data         = request.get_json(silent=True) or {}
+    try:
+        qty = clean_line_quantity(data.get('quantity', 1))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    event_id = data.get('event_id') or None
+    if event_id is not None:
+        try:
+            event_id = int(event_id)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Unknown event'}), 400
+        if db.session.get(Event, event_id) is None:
+            return jsonify({'error': 'That event no longer exists'}), 404
     equipment_id = data.get('equipment_id')
     if equipment_id:
-        eq = Equipment.query.get(equipment_id)
+        eq = db.session.get(Equipment, int(equipment_id)) if str(equipment_id).isdigit() else None
         if not eq:
             return jsonify({'error': 'Equipment not found'}), 404
-        item = PickListItem(item_name=eq.name, quantity=data.get('quantity', 1),
-                            added_by=current_user.username, event_id=data.get('event_id'),
-                            equipment_id=equipment_id)
+        item = PickListItem(item_name=eq.name, quantity=qty,
+                            added_by=current_user.username, event_id=event_id,
+                            equipment_id=eq.id)
     else:
-        item = PickListItem(item_name=data['item_name'], quantity=data.get('quantity', 1),
-                            added_by=current_user.username, event_id=data.get('event_id'))
+        name = (data.get('item_name') or '').strip()[:200]
+        if not name:
+            return jsonify({'error': 'Say what the item is'}), 400
+        item = PickListItem(item_name=name, quantity=qty,
+                            added_by=current_user.username, event_id=event_id)
     db.session.add(item)
     db.session.commit()
     return jsonify({'success': True, 'id': item.id})
@@ -243,8 +278,9 @@ def assign_unit(item_id):
                                  f'not a {item.equipment.name}'}), 400
     if any(l.unit_id == unit.id for l in item.unit_links):
         return jsonify({'error': f'{unit.asset_tag} is already on this line'}), 409
-    if len(item.unit_links) >= (item.quantity or 1):
-        return jsonify({'error': f'This line is for {item.quantity or 1}; '
+    from services.gear_bookings import line_qty
+    if len(item.unit_links) >= line_qty(item):
+        return jsonify({'error': f'This line is for {line_qty(item)}; '
                                  'remove a unit or raise the quantity first'}), 400
 
     force = bool(data.get('force'))

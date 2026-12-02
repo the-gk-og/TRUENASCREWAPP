@@ -217,7 +217,7 @@
                     <dt>Lives in</dt><dd>{{ item.location or 'Not set' }}</dd>
                     <dt>Category</dt><dd>{{ item.category or 'None' }}</dd>
                     <dt>Group code</dt><dd><code>{{ item.barcode }}</code></dd>
-                    <dt>Added</dt><dd>{{ item.created_at.strftime('%d %b %Y') if item.created_at else 'Unknown' }}</dd>
+                    <dt>Added</dt><dd>{{ (item.created_at|venue).strftime('%d %b %Y') if item.created_at else 'Unknown' }}</dd>
                 </dl>
             </section>
         </aside>

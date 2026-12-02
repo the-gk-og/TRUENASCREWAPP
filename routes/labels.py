@@ -138,6 +138,11 @@ def _num(params, key, lo, hi, default=0.0):
         return default
 
 
+def _base_url():
+    from routes.unit_tracking import public_base_url
+    return public_base_url()
+
+
 def options_from(params):
     prop = (params.get('property_text') or '').strip()[:80] if _flag(params, 'show_property') else ''
     return ls.Options(
@@ -145,7 +150,7 @@ def options_from(params):
         show_category=_flag(params, 'show_category'),
         property_text=prop,
         qr_content='code' if params.get('qr_content') == 'code' else 'link',
-        base_url=request.url_root.rstrip('/'),
+        base_url=_base_url(),
         skip=int(_num(params, 'skip', 0, 200)),
         offset_x=_num(params, 'offset_x', -10, 10),
         offset_y=_num(params, 'offset_y', -10, 10),
@@ -199,8 +204,16 @@ def labels_page():
                       for u in units]
     unlabelled = sum(1 for r in rows for u in r['units'] if not u['labelled']) + \
         sum(1 for r in rows if not r['individual'] and not r['labelled'])
+    from routes.unit_tracking import public_base_url, _host_of
+    import ipaddress, os
+    host = (_host_of(public_base_url()) or '').split(':')[0]
+    try:
+        internal = host in ('localhost',) or ipaddress.ip_address(host).is_private or ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        internal = host.endswith(('.local', '.lan', '.internal', '.localhost'))
     return render_template(
-        'crew/labels.html', items=rows, cases=cases, unlabelled=unlabelled,
+        'crew/labels.html', items=rows, link_base=public_base_url(),
+        internal_link=internal and not os.environ.get('SHOWWISE_PUBLIC_URL'), cases=cases, unlabelled=unlabelled,
         categories=sorted(categories.items(), key=lambda kv: (kv[0] == '__none__', kv[0].lower())),
         sheets=list(ls.SHEETS.values()), org_name=_org_name(),
         preselect={'type_ids': _ids(request.args.get('type')), 'unit_ids': _ids(request.args.get('unit')),
@@ -240,6 +253,10 @@ def labels_pdf():
     data = ls.render_pdf(labels, sheet_key, opts, title=f'ShowWise labels ({len(labels)})')
     if _flag(params, 'mark_printed', True) and not opts.outline:
         mark_printed(labels)
+    if opts.qr_content == 'link':
+        from routes.unit_tracking import remember_label_host
+        remember_label_host(opts.base_url)        # these stickers scan as ours from any address
+        db.session.commit()
     return _pdf(data, f'labels_{sheet_key}_{datetime.now():%Y%m%d_%H%M}.pdf')
 
 

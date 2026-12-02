@@ -86,9 +86,9 @@
                 <tbody>
                 {% for m in history %}
                 <tr>
-                    <td>{{ m.created_at.strftime('%d %b, %H:%M') }}</td>
+                    <td>{{ (m.created_at|venue).strftime('%d %b, %H:%M') }}</td>
                     <td><span class="cd-change {{ 'neg' if m.change < 0 else 'pos' }}">{{ '%+d'|format(m.change) }}</span>
-                        <span class="sub">{{ {'use': 'Used', 'restock': 'Restocked', 'count': 'Stock count'}.get(m.kind, m.kind) }}</span></td>
+                        <span class="sub">{{ {'use': 'Used', 'restock': 'Restocked', 'count': 'Stock count', 'correction': 'Undone'}.get(m.kind, m.kind) }}</span></td>
                     <td>{{ m.by_username|person }}
                         {% if m.event_id %}<span class="sub">for <a href="{{ url_for('consumables.event_usage', event_id=m.event_id) }}">{{ m.event_title }}</a></span>
                         {% elif m.event_title %}<span class="sub">for {{ m.event_title }}</span>{% endif %}

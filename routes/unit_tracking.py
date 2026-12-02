@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 
 import os
 
-from flask import (Blueprint, render_template, request, jsonify, abort, send_from_directory,
+from flask import (Blueprint, render_template, request, jsonify, abort, send_from_directory, has_request_context,
                    redirect, url_for)
 from flask_login import login_required, current_user
 
@@ -29,19 +29,69 @@ unit_tracking_bp = Blueprint('unit_tracking', __name__)
 
 _UNIT_URL = re.compile(r'/equipment/unit/(\d+)')
 _ITEM_URL = re.compile(r'/equipment/(\d+)(?:/view)?(?:[/?#]|$)')
+_SHELF_URL = re.compile(r'/consumables/(\d+)(?:[/?#]|$)')
+_URL_HOST = re.compile(r'^[a-z][a-z0-9+.\-]*://([^/?#]+)', re.I)
+LABEL_HOSTS_KEY = 'labels.hosts'
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _host_of(url):
+    m = _URL_HOST.match((url or '').strip())
+    return m.group(1).lower() if m else None
+
+
+def public_base_url():
+    """The address printed into QR labels: SHOWWISE_PUBLIC_URL when it is set (so labels printed
+    from an internal address still open on a phone), else the address this page was opened on."""
+    return (os.environ.get('SHOWWISE_PUBLIC_URL') or request.url_root or '').strip().rstrip('/')
+
+
+def known_label_hosts():
+    """Hosts whose QR labels are ours: this one, the public address, and every host labels
+    were printed from."""
+    from services.settings_service import get_setting
+    hosts = {request.host.lower()} if has_request_context() else set()
+    pub = _host_of(os.environ.get('SHOWWISE_PUBLIC_URL'))
+    if pub:
+        hosts.add(pub)
+    try:
+        hosts |= {h.lower() for h in (get_setting(LABEL_HOSTS_KEY, []) or []) if isinstance(h, str)}
+    except Exception:                        # noqa: BLE001 (a settings hiccup must not stop scanning)
+        pass
+    return hosts
+
+
+def remember_label_host(base_url):
+    """Labels were printed for base_url: scans of them are ours from now on."""
+    from services.settings_service import get_setting, set_setting
+    host = _host_of(base_url)
+    if not host:
+        return
+    hosts = list(get_setting(LABEL_HOSTS_KEY, []) or [])
+    if host not in hosts:
+        set_setting(LABEL_HOSTS_KEY, (hosts + [host])[-20:], 'labels')
+
+
 def resolve_code(code):
     """What a scanned or typed code points at: ('unit', EquipmentUnit), ('type', Equipment)
-    for a group label, or (None, error message)."""
+    for a group label, ('consumable', Consumable) for a shelf label, or (None, error message)."""
     from routes.equipment import _unit_by_tag
     code = (code or '').strip()
     if not code:
         return None, 'Nothing scanned'
+    host = _host_of(code)
+    if host and host not in known_label_hosts():
+        # Another ShowWise site's sticker on a borrowed item: its ids mean nothing here
+        return None, (f'That label is from another site ({host}), not this ShowWise. '
+                      'Scan the item’s own label from here, or type its code')
+    m = _SHELF_URL.search(code)
+    if m:
+        from models import Consumable
+        c = db.session.get(Consumable, int(m.group(1)))
+        return ('consumable', c) if c else (None, 'That shelf item no longer exists')
     m = _UNIT_URL.search(code)
     if m:
         unit = db.session.get(EquipmentUnit, int(m.group(1)))
@@ -64,7 +114,16 @@ def resolve_scan(code):
         return hit, None
     if kind == 'type':
         return None, f'That is the group label for {hit.name}'
+    if kind == 'consumable':
+        return None, f'That is the shelf label for {hit.name}'
     return None, hit
+
+
+def consumable_brief(c):
+    from flask import url_for
+    return {'id': c.id, 'name': c.name, 'unit': c.unit or 'each', 'quantity': c.quantity,
+            'is_low': c.is_low, 'location': c.location or '',
+            'url': url_for('consumables.consumable_detail', cid=c.id)}
 
 
 def _unit_choice(unit, event=None):
@@ -128,6 +187,14 @@ def _now():
     return datetime.now()       # naive local time, like the rest of the app
 
 
+def utc_to_venue(dt):
+    """A naive UTC time (the created_at columns) as naive venue-local time, like the rest."""
+    from datetime import timezone
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)
+
+
 def _close(co, note=None):
     co.returned_at = _now()
     co.returned_by = current_user.username
@@ -137,24 +204,48 @@ def _close(co, note=None):
 
 def _picklist_check(unit, event):
     """Compare a unit against the event's pick list. Allocates the unit to a
-    matching line with room. Returns (warnings, info)."""
+    matching line with room. Returns (warnings, info, id of the line it was allocated to)."""
+    from services.gear_bookings import line_qty
     lines = PickListItem.query.filter_by(event_id=event.id, equipment_id=unit.equipment_id) \
                               .order_by(PickListItem.id).all()
     if any(l.unit_id == unit.id for line in lines for l in line.unit_links):
-        return [], None
+        return [], None, None
     name = unit.equipment.name if unit.equipment else 'item'
     if not lines:
         return [{'code': 'not_on_picklist',
-                 'message': f'{name} is not on the pick list for {event.title}'}], None
+                 'message': f'{name} is not on the pick list for {event.title}'}], None, None
     for line in lines:
-        if len(line.unit_links) < (line.quantity or 1):
+        if len(line.unit_links) < line_qty(line):
             db.session.add(PickListUnit(pick_list_item_id=line.id, unit_id=unit.id,
                                         assigned_by=current_user.username))
-            return [], f'Added {unit.asset_tag} to the pick list'
-    need = sum(l.quantity or 1 for l in lines)
+            return [], f'Added {unit.asset_tag} to the pick list', line.id
+    need = sum(line_qty(l) for l in lines)
     return [{'code': 'not_allocated',
              'message': f'The pick list only needs {need} × {name}, and {unit.asset_tag} '
-                        'is not one of the units allocated'}], None
+                        'is not one of the units allocated'}], None, None
+
+
+def _drop_allocation(co):
+    """Take back the pick list allocation a check-out made (its scan is being undone)."""
+    if not co.allocated_line_id:
+        return
+    link = PickListUnit.query.filter_by(pick_list_item_id=co.allocated_line_id, unit_id=co.unit_id).first()
+    if link:
+        db.session.delete(link)
+
+
+def _reopen_moved_from(co):
+    """Undoing a forced move: the unit goes back to being out on the event it was moved off."""
+    if not co.moved_from_id:
+        return None
+    prev = db.session.get(UnitCheckout, co.moved_from_id)
+    if prev is None or prev.returned_at is None or prev.event_id is None:
+        return None
+    prev.returned_at = None
+    prev.returned_by = None
+    note = f'Moved to {co.title} by '
+    prev.notes = '\n'.join(l for l in (prev.notes or '').split('\n') if not l.startswith(note)) or None
+    return prev
 
 
 # ---------------------------------------------------------------------------
@@ -177,29 +268,32 @@ def checkout_page():
         on = lambda e: e.event_date.date() if e.event_date else None
         todays  = [e for e in current if on(e) == today] or [e for e in archived if on(e) == today]
         started = [e for e in current if on(e) and on(e) < today]
-        open_ids = {eid for (eid,) in db.session.query(UnitCheckout.event_id)
-                    .filter(UnitCheckout.returned_at.is_(None)).distinct()}
+        open_ids = set(_open_counts())
         just_done = [e for e in archived if e.id in open_ids and on(e) and (today - on(e)).days <= 2]
         picks = todays or started[-1:] or just_done or current
         if picks:
             event, auto_picked = picks[0], True
     # Events that still have units out, even if they've finished
-    out_event_ids = {eid for (eid,) in db.session.query(UnitCheckout.event_id)
-                     .filter(UnitCheckout.returned_at.is_(None)).distinct()}
-    stale = [e for e in archived if e.id in out_event_ids]
+    counts = _open_counts()
+    stale = [e for e in archived if counts.get(e.id)]
     return render_template(
         'crew/unit_checkout.html',
         event=_event_brief(event) if event else None,
         events=[_event_brief(e) for e in current],
         stale_events=[_event_brief(e) for e in stale],
-        out_counts=_open_counts(),
+        out_counts=counts,
         auto_picked=auto_picked,
     )
 
 
 def _open_counts():
-    return dict(db.session.query(UnitCheckout.event_id, db.func.count(UnitCheckout.id))
-                .filter(UnitCheckout.returned_at.is_(None)).group_by(UnitCheckout.event_id).all())
+    """{event_id: how many things are out on it}: tagged items plus counted (bulk) ones."""
+    counts = dict(db.session.query(UnitCheckout.event_id, db.func.count(UnitCheckout.id))
+                  .filter(UnitCheckout.returned_at.is_(None)).group_by(UnitCheckout.event_id).all())
+    for b in BulkCheckout.query.filter(BulkCheckout.returned_at.is_(None)).all():
+        if b.event_id:
+            counts[b.event_id] = counts.get(b.event_id, 0) + b.outstanding
+    return counts
 
 
 @unit_tracking_bp.route('/equipment/checkout/event/<int:event_id>')
@@ -207,6 +301,7 @@ def _open_counts():
 @crew_required
 def checkout_event_state(event_id):
     """What's out for an event, what came back, and what's planned but not out yet."""
+    from services.gear_bookings import line_qty
     ev = Event.query.get_or_404(event_id)
     rows = UnitCheckout.query.filter_by(event_id=ev.id).order_by(UnitCheckout.checked_out_at.desc()).all()
     out      = [c.to_dict() for c in rows if c.returned_at is None]
@@ -226,7 +321,7 @@ def checkout_event_state(event_id):
     unallocated = []
     for line in lines:
         if line.equipment_id and line.equipment and line.equipment.units:
-            missing = (line.quantity or 1) - len(line.unit_links)
+            missing = line_qty(line) - len(line.unit_links)
             if missing > 0:
                 unallocated.append({'equipment_id': line.equipment_id,
                                     'equipment_name': line.equipment.name, 'missing': missing})
@@ -234,17 +329,18 @@ def checkout_event_state(event_id):
     # Bulk types on the pick list that haven't gone out in full yet
     bulk_out_by_type = {}
     for b in bulk:
+        # what actually went to the show: returned-short stock still counts as having gone out
         bulk_out_by_type[b.equipment_id] = bulk_out_by_type.get(b.equipment_id, 0) + (b.quantity or 0)
     bulk_expected = []
     for line in lines:
         if line.equipment_id and line.equipment and not line.equipment.is_individual:
             taken = bulk_out_by_type.get(line.equipment_id, 0)
-            use = min(taken, line.quantity or 1)
+            use = min(taken, line_qty(line))
             bulk_out_by_type[line.equipment_id] = taken - use
-            if (line.quantity or 1) - use > 0:
+            if line_qty(line) - use > 0:
                 bulk_expected.append({'equipment_id': line.equipment_id,
                                       'equipment_name': line.equipment.name,
-                                      'missing': (line.quantity or 1) - use})
+                                      'missing': line_qty(line) - use})
     resp = jsonify({'event': _event_brief(ev), 'out': out, 'returned': returned,
                     'expected': expected, 'unallocated': unallocated,
                     'bulk_out': [b.to_dict() for b in bulk if b.returned_at is None],
@@ -284,7 +380,10 @@ def checkout_scan():
         kind, hit = resolve_code(data.get('code'))
         unit, err = (hit, None) if kind == 'unit' else (None, hit)
         if kind == 'type':
-            return _group_label_answer(hit, event)
+            return _group_label_answer(hit, event, mode)
+        if kind == 'consumable':
+            return jsonify({'error': f'That is the shelf label for {hit.name}', 'conflict': 'consumable',
+                            'consumable': consumable_brief(hit)}), 409
     if not unit:
         return jsonify({'error': err, 'conflict': 'not_found'}), 404
     if unit.is_case:
@@ -301,6 +400,12 @@ def checkout_scan():
     if damaged and not reason:
         return jsonify({'error': 'Say what is wrong with it'}), 400
 
+    # ── Scanned twice in a row? A handheld scanner double-reads, people tap twice ──
+    if mode == 'auto' and event is not None and not data.get('force'):
+        just = _just_scanned(unit, co, event)
+        if just:
+            return jsonify(just), 409
+
     # ── Return ──────────────────────────────────────────────────────────────
     if mode == 'return' or (mode == 'auto' and co and event and co.event_id == event.id):
         if not co:
@@ -309,7 +414,7 @@ def checkout_scan():
         warnings = []
         if event and co.event_id != event.id:
             warnings.append({'code': 'other_event',
-                             'message': f'{unit.asset_tag} was out on {co.event.title}, not {event.title}'})
+                             'message': f'{unit.asset_tag} was out on {co.title}, not {event.title}'})
         _close(co)
         q = quarantine_unit(unit, reason, event=co.event) if damaged else None
         db.session.commit()
@@ -336,7 +441,7 @@ def checkout_scan():
                                                       f'{UNIT_STATUS_LABELS.get(unit.status, unit.status).lower()}'})
     if co:
         blockers.append({'code': 'out_elsewhere',
-                         'message': f'{unit.asset_tag} is still out on {co.event.title} '
+                         'message': f'{unit.asset_tag} is still out on {co.title} '
                                     f'(since {co.checked_out_at.strftime("%d %b %H:%M")}, '
                                     f'by {co.checked_out_by or "unknown"})'})
     if blockers and not force:
@@ -350,13 +455,14 @@ def checkout_scan():
     reserved = [{'code': 'reserved_elsewhere',
                  'message': f'{unit.asset_tag} is reserved for {other.title}, which overlaps {event.title}'}
                 for other in unit_reserved_elsewhere(unit, event)]
-    warnings, info = _picklist_check(unit, event)
+    warnings, info, line_id = _picklist_check(unit, event)
     warnings = blockers + reserved + warnings + equipment_skill_warnings(current_user, unit.equipment)       # overridden blockers stay visible in the result
     if unit.case_link:
         warnings.append({'code': 'in_case', 'message': f'{unit.asset_tag} is packed in case '
                                                        f'{unit.case_link.case.asset_tag}. Scan the case to take it all'})
-    new = UnitCheckout(unit_id=unit.id, event_id=event.id, checked_out_by=current_user.username,
-                       checked_out_at=_now(),
+    new = UnitCheckout(unit_id=unit.id, event_id=event.id, event_title=event.title,
+                       checked_out_by=current_user.username, checked_out_at=_now(),
+                       moved_from_id=co.id if co else None, allocated_line_id=line_id,
                        notes=('Checked out despite: ' + '; '.join(b['message'] for b in blockers))
                              if blockers else None)
     db.session.add(new)
@@ -386,6 +492,24 @@ def return_checkout(cid):
 
 
 UNDO_WINDOW = timedelta(minutes=10)
+DOUBLE_SCAN = timedelta(seconds=20)
+
+
+def _just_scanned(unit, co, event):
+    """A 409 body when this auto-mode scan is probably the same scan twice: the unit went out
+    to this event (or came back from it) a few seconds ago. None when it looks deliberate."""
+    now = _now()
+    if co and co.event_id == event.id and co.checked_out_at and now - co.checked_out_at < DOUBLE_SCAN:
+        return {'error': f'{unit.asset_tag} was checked out to {event.title} a moment ago. Scanned twice?',
+                'conflict': 'just_out', 'needs_confirm': True, 'unit': _unit_brief(unit),
+                'blockers': [{'code': 'just_out', 'message': f'{unit.asset_tag} went out a moment ago'}]}
+    last = unit.checkouts[0] if unit.checkouts else None
+    if (co is None and last and last.returned_at and last.event_id == event.id
+            and now - last.returned_at < DOUBLE_SCAN):
+        return {'error': f'{unit.asset_tag} came back from {event.title} a moment ago. Take it out again?',
+                'conflict': 'just_back', 'needs_confirm': True, 'unit': _unit_brief(unit),
+                'blockers': [{'code': 'just_back', 'message': f'{unit.asset_tag} came back a moment ago'}]}
+    return None
 
 
 @unit_tracking_bp.route('/equipment/checkout/<int:cid>/undo', methods=['POST'])
@@ -403,8 +527,10 @@ def undo_scan(cid):
             return jsonify({'error': f'{tag} has already come back'}), 409
         if co.checked_out_by != me or co.checked_out_at < cutoff:
             return jsonify({'error': 'Too late to undo that scan. Scan it back in instead'}), 409
+        _drop_allocation(co)
+        prev = _reopen_moved_from(co)
         db.session.delete(co)
-        message = f'{tag} is back in storage'
+        message = f'{tag} is out on {prev.title} again' if prev else f'{tag} is back in storage'
     elif action == 'return':
         if co.returned_at is None:
             return jsonify({'error': f'{tag} is still out'}), 409
@@ -414,17 +540,21 @@ def undo_scan(cid):
             return jsonify({'error': f'{tag} has already gone out again'}), 409
         if co.unit.status == 'quarantined':
             return jsonify({'error': f'{tag} was taken out of use, so it stays returned'}), 409
+        if co.event_id is None:
+            return jsonify({'error': f'The event {tag} was out on has been deleted'}), 409
         co.returned_at = None
         co.returned_by = None
-        message = f'{tag} is out on {co.event.title} again'
+        message = f'{tag} is out on {co.title} again'
     else:
         return jsonify({'error': 'Unknown action'}), 400
     db.session.commit()
     return jsonify({'success': True, 'message': message})
 
 
-def _group_label_answer(eq, event):
-    """A group label was scanned on the check-out page: ask which item, or how many."""
+def _group_label_answer(eq, event, mode='auto'):
+    """A group label was scanned on the check-out page: ask which item, or how many.
+    For counted gear already out on this event the answer offers to bring it back too
+    (scanning a box label again means it is coming back, the same as an item label)."""
     base = {'equipment': {'id': eq.id, 'name': eq.name, 'tracking': eq.tracking_mode}}
     if eq.is_individual:
         units = [_unit_choice(u, event) for u in eq.units if u.status not in ('retired', 'lost')]
@@ -436,9 +566,12 @@ def _group_label_answer(eq, event):
     out_total = sum(b.outstanding for b in eq.bulk_checkouts if b.returned_at is None)
     out_here  = sum(b.outstanding for b in eq.bulk_checkouts
                     if b.returned_at is None and event and b.event_id == event.id)
+    # Bringing back with no event chosen: anything of this type that is out, anywhere
+    out_any = out_here if event else out_total
+    suggest = 'return' if (mode == 'return' or out_here) else 'out'
     return jsonify({**base, 'error': f'How many {eq.name}?', 'conflict': 'choose_quantity',
                     'owned': eq.owned, 'available': max(0, eq.owned - out_total),
-                    'out_here': out_here}), 409
+                    'out_here': out_here, 'can_return': out_any, 'suggest': suggest}), 409
 
 
 # ---------------------------------------------------------------------------
@@ -475,7 +608,7 @@ def bulk_checkout():
     if qty > free and not data.get('force'):
         return jsonify({'error': f'Only {free} of {eq.owned} {eq.name} should be in storage',
                         'conflict': 'not_enough', 'needs_confirm': True, 'available': free}), 409
-    b = BulkCheckout(equipment_id=eq.id, event_id=event.id, quantity=qty,
+    b = BulkCheckout(equipment_id=eq.id, event_id=event.id, event_title=event.title, quantity=qty,
                      checked_out_by=current_user.username, checked_out_at=_now())
     db.session.add(b)
     db.session.commit()
@@ -497,16 +630,85 @@ def bulk_return(bid):
     qty = _int(data.get('quantity'), b.outstanding)
     if qty < 0 or qty > b.outstanding:
         return jsonify({'error': f'Only {b.outstanding} still out'}), 400
-    b.quantity_returned = (b.quantity_returned or 0) + qty
-    if b.quantity_returned >= b.quantity or data.get('close'):
-        short = b.quantity - b.quantity_returned
-        b.returned_at = _now()
-        b.returned_by = current_user.username
-        if short > 0:
-            note = f'{short} not returned'
-            b.notes = f'{b.notes}\n{note}' if b.notes else note
+    written_off = _bulk_take_back(b, qty, close=bool(data.get('close')))
     db.session.commit()
-    return jsonify({'success': True, 'checkout': b.to_dict()})
+    msg = f'{qty} × {b.equipment.name} back in'
+    if written_off:
+        msg += (f'. {written_off} written off as used up or lost: '
+                f'{b.equipment.name} now owned {b.equipment.quantity_owned}')
+    return jsonify({'success': True, 'checkout': b.to_dict(), 'written_off': written_off, 'message': msg})
+
+
+def _bulk_take_back(b, qty, close=False):
+    """Record qty of a bulk check-out coming back. Closing it short means the rest is gone
+    (used up or lost), so it comes off the owned count instead of reappearing on the shelf.
+    Returns how many were written off."""
+    b.quantity_returned = (b.quantity_returned or 0) + qty
+    if b.quantity_returned < b.quantity and not close:
+        return 0
+    short = max(0, b.quantity - b.quantity_returned)
+    b.returned_at = _now()
+    b.returned_by = current_user.username
+    if short:
+        eq = b.equipment
+        eq.quantity_owned = max(0, (eq.quantity_owned or 0) - short)
+        note = f'{short} not returned: written off (owned is now {eq.quantity_owned})'
+        b.notes = f'{b.notes}\n{note}' if b.notes else note
+    return short
+
+
+@unit_tracking_bp.route('/equipment/checkout/bulk/return', methods=['POST'])
+@login_required
+@crew_required
+def bulk_return_by_type():
+    """Body: {equipment_id, quantity, event_id?}. Counted gear coming back after its box label
+    was scanned again: closes this event's open check-outs of that type, oldest first (with no
+    event, any event's)."""
+    data = request.get_json(silent=True) or {}
+    eq = db.session.get(Equipment, _int(data.get('equipment_id'), 0))
+    if not eq:
+        return jsonify({'error': 'Equipment not found'}), 404
+    event = db.session.get(Event, _int(data.get('event_id'), 0)) if data.get('event_id') else None
+    qty = _int(data.get('quantity'))
+    if not qty or qty < 1:
+        return jsonify({'error': 'Enter how many came back'}), 400
+    rows = [b for b in sorted(eq.bulk_checkouts, key=lambda b: b.checked_out_at or datetime.min)
+            if b.returned_at is None and (event is None or b.event_id == event.id)]
+    out = sum(b.outstanding for b in rows)
+    if not out:
+        where = f' on {event.title}' if event else ''
+        return jsonify({'error': f'No {eq.name} is checked out{where}', 'conflict': 'not_out'}), 409
+    if qty > out:
+        return jsonify({'error': f'Only {out} {eq.name} {"is" if out == 1 else "are"} out', 'available': out}), 400
+    left, done = qty, []
+    for b in rows:
+        take = min(left, b.outstanding)
+        if take:
+            _bulk_take_back(b, take)
+            done.append(b)
+            left -= take
+        if not left:
+            break
+    db.session.commit()
+    return jsonify({'success': True, 'action': 'return', 'checkouts': [b.to_dict() for b in done],
+                    'message': f'{qty} × {eq.name} back in'})
+
+
+@unit_tracking_bp.route('/equipment/checkout/bulk/<int:bid>/undo', methods=['POST'])
+@login_required
+@crew_required
+def bulk_undo(bid):
+    """Take back your own bulk check-out (typed 30 instead of 3), within 10 minutes and
+    before any of it has come back."""
+    b = BulkCheckout.query.get_or_404(bid)
+    if b.checked_out_by != current_user.username or (b.checked_out_at or datetime.min) < _now() - UNDO_WINDOW:
+        return jsonify({'error': 'Too late to undo that. Bring the extra back in instead'}), 409
+    if b.returned_at is not None or (b.quantity_returned or 0):
+        return jsonify({'error': 'Some of it has already come back, so it can’t be undone'}), 409
+    name, qty = b.equipment.name, b.quantity
+    db.session.delete(b)
+    db.session.commit()
+    return jsonify({'success': True, 'message': f'{qty} × {name} is back in storage'})
 
 
 # ---------------------------------------------------------------------------
@@ -647,8 +849,9 @@ def fault_form(uid, error=None, code=200):
 @crew_required
 def report_fault(uid):
     """Any crew member reports a fault. Form: summary, category?, severity, event_id?,
-    photos (one or more image files). Takes the item out of use (an already open
-    quarantine is reused) and tells the gear admins."""
+    photos (one or more image files). Tells the gear admins. A "not usable" or "unsafe"
+    fault takes the item out of use (an already open quarantine is reused); a minor one
+    is only logged, and the item stays in use until an admin decides."""
     u = EquipmentUnit.query.get_or_404(uid)
     data = request.form if request.form else (request.get_json(silent=True) or {})
 
@@ -689,9 +892,11 @@ def report_fault(uid):
 
     event = db.session.get(Event, _int(data.get('event_id'), 0)) if data.get('event_id') else None
     reason = f'{FAULT_CATEGORIES[category]}: {summary}' if category and summary != FAULT_CATEGORIES[category] else summary
-    q = quarantine_unit(u, reason, event=event, photo=saved[0] if saved else None)
-    db.session.flush()
-    report = FaultReport(unit_id=u.id, quarantine_id=q.id, event_id=event.id if event else None,
+    q = None
+    if severity != 'minor' or u.status == 'quarantined':
+        q = quarantine_unit(u, reason, event=event, photo=saved[0] if saved else None)
+        db.session.flush()
+    report = FaultReport(unit_id=u.id, quarantine_id=q.id if q else None, event_id=event.id if event else None,
                          summary=summary, category=category, severity=severity,
                          reported_by=current_user.username, reported_at=_now())
     for path in saved:
@@ -710,7 +915,8 @@ def report_fault(uid):
         print(f'❌ Fault notification failed: {exc}')
 
     if _wants_json():
-        return jsonify({'success': True, 'report': d, 'quarantine': q.to_dict(), 'unit': _unit_brief(u)})
+        return jsonify({'success': True, 'report': d, 'quarantine': q.to_dict() if q else None,
+                        'unit': _unit_brief(u)})
     return redirect(_unit_url(u))
 
 
@@ -790,20 +996,27 @@ def unit_timeline(u):
                               else (when.strftime('%d %b %Y') if when else ''), **extra}))
 
     for c in u.checkouts:
-        add(c.checked_out_at, 'out', f'Checked out to {c.event.title if c.event else "an event"}',
-            by=c.checked_out_by)
+        add(c.checked_out_at, 'out', f'Checked out to {c.title}', by=c.checked_out_by)
         if c.returned_at:
-            add(c.returned_at, 'return', f'Returned from {c.event.title if c.event else "an event"}',
-                detail=c.notes or '', by=c.returned_by)
+            add(c.returned_at, 'return', f'Returned from {c.title}', detail=c.notes or '', by=c.returned_by)
+    # A check logged when a fault is cleared is dated by day only: sort it at the moment it
+    # cleared the fault, so the fix comes after the fault in the list, not before it.
+    fixed_at = {f.maintenance_id: f.resolved_at for f in u.fault_reports if f.maintenance_id and f.resolved_at}
     for m in u.maintenance:
         when = datetime.combine(m.performed_on, datetime.min.time()) if m.performed_on else None
+        sort = fixed_at.get(m.id)
+        if sort is None and m.created_at and m.performed_on:
+            made = utc_to_venue(m.created_at)
+            if made.date() == m.performed_on:
+                sort = made                  # logged the same day: use when it was logged
         add(when, 'maintenance', f'{MAINTENANCE_LABELS.get(m.kind, m.kind)}: {m.result}',
             detail=' · '.join(x for x in (m.notes, f'next due {m.next_due.strftime("%d %b %Y")}' if m.next_due else '') if x),
-            by=m.performed_by, maintenance_id=m.id)
+            by=m.performed_by, sort=sort, maintenance_id=m.id)
     for f in u.fault_reports:
         fd = f.to_dict()
         add(f.reported_at, 'fault', 'Fault reported'
-            + (f': {fd["category_label"]}' if fd['category_label'] else '') + ', taken out of use',
+            + (f': {fd["category_label"]}' if fd['category_label'] else '')
+            + (', taken out of use' if f.quarantine_id else ', still in use'),
             detail=f.summary, by=f.reported_by, photos=fd['photo_urls'], event_title=fd['event_title'],
             severity=f.severity, fault_id=f.id, is_open=fd['is_open'])
         if f.resolved_at and not (f.quarantine and f.quarantine.released_at):
@@ -823,7 +1036,7 @@ def unit_timeline(u):
                 detail=q.release_note or '', by=q.released_by)
     if u.created_at:
         # created_at is stored in UTC and everything else in local time: always list it first
-        add(datetime.combine(u.created_at.date(), datetime.min.time()), 'created', 'Added to inventory',
+        add(datetime.combine(utc_to_venue(u.created_at).date(), datetime.min.time()), 'created', 'Added to inventory',
             sort=datetime.min)
     rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
     return [r[2] for r in rows]
@@ -1058,6 +1271,8 @@ def scan_lookup():
     kind, hit = resolve_code((request.get_json(silent=True) or {}).get('code'))
     if kind is None:
         return jsonify({'error': hit}), 404
+    if kind == 'consumable':
+        return jsonify({'kind': 'consumable', 'consumable': consumable_brief(hit), 'url': consumable_brief(hit)['url']})
     eq = hit.equipment if kind == 'unit' else hit
     d = {'kind': kind, 'equipment': {**eq.to_dict(), 'summary': equipment_summaries([eq])[eq.id]},
          'url': url_for('equipment.equipment_detail', id=eq.id)}

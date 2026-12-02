@@ -41,7 +41,7 @@ def test_pack_and_unpack_by_scanning(app, alice, kit):
     assert r.status_code == 200, r.get_json()
     assert [c['asset_tag'] for c in r.get_json()['case']['contents']] == ['MIC-01']
     # Scanned the full QR URL too
-    assert pack(alice, kit, f'https://x.test/equipment/unit/{tag("MIC-02").id}/view').status_code == 200
+    assert pack(alice, kit, f'http://localhost/equipment/unit/{tag("MIC-02").id}/view').status_code == 200
     assert alice.get(f'/equipment/case/{kit}/json').get_json()['count'] == 2
     assert pack(alice, kit, 'MIC-01').status_code == 409                    # already here
     r = alice.delete(f'/equipment/case/{kit}/items/{tag("MIC-01").id}')
@@ -205,8 +205,13 @@ def test_pages_show_membership_and_contents(app, admin, kit):
 
 def test_deleting_case_or_item_cleans_up(app, admin, kit):
     pack(admin, kit, 'MIC-01'); pack(admin, kit, 'MIC-02')
-    assert admin.delete(f'/equipment/unit/{tag("MIC-01").id}').status_code == 200
+    r = admin.delete(f'/equipment/unit/{tag("MIC-01").id}')            # packed: asks first
+    assert r.status_code == 409 and 'RC-01' in r.get_json()['error']
+    assert admin.delete(f'/equipment/unit/{tag("MIC-01").id}', json={'confirm': True}).status_code == 200
     assert CaseItem.query.count() == 1
+    r = admin.delete(f'/equipment/unit/{kit}')                         # a case with things in it
+    assert r.status_code == 409 and r.get_json()['conflict'] == 'case_not_empty'
+    assert admin.delete(f'/equipment/case/{kit}/items/{tag("MIC-02").id}').status_code == 200
     assert admin.delete(f'/equipment/unit/{kit}').status_code == 200
     assert CaseItem.query.count() == 0 and tag('MIC-02') is not None
 

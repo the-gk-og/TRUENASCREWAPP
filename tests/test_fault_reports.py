@@ -182,5 +182,6 @@ def test_scan_and_public_page_offer_report(app, alice, mic):
 def test_deleting_an_item_removes_its_reports(app, admin, alice, mic):
     u = tag('MIC-01')
     report(alice, u.id, photos=[photo()])
-    assert admin.delete(f'/equipment/unit/{u.id}').status_code == 200
+    assert admin.delete(f'/equipment/unit/{u.id}').status_code == 409          # history: asks first
+    assert admin.delete(f'/equipment/unit/{u.id}', json={'confirm': True}).status_code == 200
     assert FaultReport.query.count() == 0

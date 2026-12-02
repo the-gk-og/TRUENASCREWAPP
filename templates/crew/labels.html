@@ -35,6 +35,13 @@
             <p>Print sticker sheets of QR labels for gear, kits and road cases. They scan on the Scan gear page and the scan station.</p>
         </div>
     </header>
+    {% if internal_link %}
+    <div class="sw-notice warn" role="note">
+        <strong>The QR links will point at {{ link_base }}</strong>, the address this page is open on. A phone on mobile data
+        can’t open that. Open ShowWise at its public address to print, or ask whoever runs it to set
+        <code>SHOWWISE_PUBLIC_URL</code>. The Scan gear page and scan station read these labels either way.
+    </div>
+    {% endif %}
 
     <form id="lblForm" method="post" action="{{ url_for('labels.labels_pdf') }}" target="_blank" class="lbl-grid">
         <section class="card">

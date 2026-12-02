@@ -80,8 +80,10 @@ def equipment_manage():
 
 
 def equipment_summaries(equipment):
-    """{equipment_id: {owned, available, out, quarantined, repair}} for the given types,
-    in a fixed number of queries. 'available' means in storage and fit to use."""
+    """{equipment_id: {owned, available, out, quarantined, repair, missing}} for the given types,
+    in a fixed number of queries. 'available' means in storage and fit to use. A retired or
+    lost item that is still checked out counts as owned and out until it comes back: it is
+    physically at the show."""
     out_units = {u for (u,) in db.session.query(UnitCheckout.unit_id)
                  .filter(UnitCheckout.returned_at.is_(None))}
     bulk_out = {}
@@ -90,22 +92,28 @@ def equipment_summaries(equipment):
     result = {}
     for eq in equipment:
         if eq.is_individual:
-            s = {'owned': 0, 'available': 0, 'out': 0, 'quarantined': 0, 'repair': 0}
+            s = {'owned': 0, 'available': 0, 'out': 0, 'quarantined': 0, 'repair': 0, 'missing': 0}
             for u in eq.units:
                 st = u.status or 'available'
-                if st in ('retired', 'lost'):
+                is_out = u.id in out_units
+                if st in ('retired', 'lost') and not is_out:
                     continue
                 s['owned'] += 1
-                if u.id in out_units:
+                if is_out:
                     s['out'] += 1
                 if st in ('quarantined', 'repair'):
                     s[st] += 1
-                elif u.id not in out_units:
+                elif is_out or st != 'available':
+                    pass
+                elif u.case_link is not None and u.case_link.missing_at is not None:
+                    s['missing'] += 1        # flagged missing from its case: not on the shelf
+                else:
                     s['available'] += 1
         else:
             owned = eq.owned
             out = min(owned, bulk_out.get(eq.id, 0))
-            s = {'owned': owned, 'available': owned - out, 'out': out, 'quarantined': 0, 'repair': 0}
+            s = {'owned': owned, 'available': owned - out, 'out': out, 'quarantined': 0, 'repair': 0,
+                 'missing': 0}
         result[eq.id] = s
     return result
 
@@ -340,6 +348,15 @@ def update_unit(uid):
                 return jsonify({'error': 'Use “Report a problem” to take an item out of use'}), 400
             if u.status == 'quarantined':
                 return jsonify({'error': f'{u.asset_tag} is out of use. Mark it as checked first'}), 409
+            co = u.open_checkout
+            if co and status == 'retired':
+                return jsonify({'error': f'{u.asset_tag} is still out on {co.title}. '
+                                         'Scan it back in before retiring it, or mark it lost'}), 409
+            if co and status == 'lost':
+                # It never came back: close the check-out so it stops showing as out
+                co.returned_at, co.returned_by = datetime.now(), current_user.username
+                note = 'Never came back: marked lost'
+                co.notes = f'{co.notes}\n{note}' if co.notes else note
         u.status = status
     if 'serial_number' in data:
         u.serial_number = (data.get('serial_number') or '').strip() or None
@@ -357,6 +374,35 @@ def delete_unit(uid):
         return jsonify({'error': 'Admin access required'}), 403
     u = EquipmentUnit.query.get_or_404(uid)
     eq = u.equipment
+    data = request.get_json(silent=True) or {}
+    co = u.open_checkout
+    if co:
+        return jsonify({'error': f'{u.asset_tag} is checked out to {co.title}. Scan it back in first, '
+                                 'or mark it lost', 'conflict': 'out'}), 409
+    if u.is_case and u.case_contents:
+        n = len(u.case_contents)
+        return jsonify({'error': f'{u.asset_tag} has {n} item{"" if n == 1 else "s"} packed in it. '
+                                 'Unpack the case first', 'conflict': 'case_not_empty'}), 409
+    if not data.get('confirm'):
+        lose = []
+        n = len(u.checkouts)
+        if n:
+            lose.append(f'{n} check-out{"" if n == 1 else "s"}')
+        n = len(u.maintenance) + len(u.fault_reports) + len(u.quarantines)
+        if n:
+            lose.append(f'{n} repair, test or fault record{"" if n == 1 else "s"}')
+        why = []
+        if lose:
+            why.append(f'Its history ({" and ".join(lose)}) will be erased. To keep it, set the '
+                       'status to Retired or Lost instead')
+        if u.case_link:
+            why.append(f'It is packed in case {u.case_link.case.asset_tag}, which will list one item fewer')
+        if u.label_printed_at:
+            why.append('Its printed label will stop working')
+        if why:
+            return jsonify({'error': f'Delete {u.asset_tag}? ' + '. '.join(why) + '.',
+                            'conflict': 'confirm_delete', 'needs_confirm': True,
+                            'can_retire': bool(lose)}), 409
     for q in u.quarantines:
         if q.photo:
             _remove_file(q.photo)
@@ -496,7 +542,14 @@ def update_equipment(id):
         eq.tracking = tracking
     if tracking == 'bulk' and 'quantity_owned' in data:
         # For individual types the count is the items themselves, not a number you type
-        eq.quantity_owned = _clean_quantity(data.get('quantity_owned'), eq.quantity_owned)
+        want = _clean_quantity(data.get('quantity_owned'), eq.quantity_owned)
+        out = sum(b.outstanding for b in eq.bulk_checkouts if b.returned_at is None)
+        if want < out:
+            db.session.rollback()
+            return jsonify({'error': f'{out} {eq.name} {"is" if out == 1 else "are"} checked out right now, '
+                                     f'so you own at least {out}. Bring them back in (or close the check-out '
+                                     'short, which writes off what was lost) before lowering the count'}), 409
+        eq.quantity_owned = want
     db.session.commit()
     return jsonify({'success': True, 'item': eq.to_dict()})
 
@@ -508,6 +561,18 @@ def delete_equipment(id):
     if not current_user.is_admin:
         return jsonify({'error': 'Admin access required'}), 403
     eq = Equipment.query.get_or_404(id)
+    out = sum(1 for u in eq.units if u.open_checkout) + \
+        sum(b.outstanding for b in eq.bulk_checkouts if b.returned_at is None)
+    if out:
+        return jsonify({'error': f'{out} {eq.name} {"is" if out == 1 else "are"} checked out. '
+                                 'Bring everything back in before deleting this type'}), 409
+    if eq.is_case and any(u.case_contents for u in eq.units):
+        return jsonify({'error': 'Some of these cases still have items packed in them. Unpack them first'}), 409
+    history = sum(len(u.checkouts) for u in eq.units) + len(eq.bulk_checkouts)
+    if history and not (request.get_json(silent=True) or {}).get('confirm'):
+        return jsonify({'error': f'Delete {eq.name}? Its {history} check-out record{"" if history == 1 else "s"} '
+                                 'and every item’s repair and test history will be erased, and its printed '
+                                 'labels will stop working.', 'conflict': 'confirm_delete', 'needs_confirm': True}), 409
     if eq.picture:
         _remove_file(eq.picture)
     if eq.location_picture:
@@ -647,84 +712,266 @@ def serve_equipment_location_picture(id):
 
 
 # ---------------------------------------------------------------------------
-# CSV import  (FIXED: now imports quantity_owned correctly)
+# CSV import and export
 # ---------------------------------------------------------------------------
+# The export is a full backup a spreadsheet can open: one row per counted type, and one row per
+# tagged item (asset tag, serial, status, the case it is packed in) for individually tracked
+# types. Importing it back re-creates the same tags, so printed stickers keep working. Rows whose
+# barcode already exists update that type instead of being skipped.
+
+CSV_COLUMNS = ('barcode', 'name', 'category', 'location', 'notes', 'quantity_owned', 'tracking',
+               'is_case', 'asset_tag', 'serial_number', 'unit_status', 'in_case')
+_CSV_ALIASES = {'quantity': 'quantity_owned', 'qty': 'quantity_owned', 'owned': 'quantity_owned',
+                'track': 'tracking', 'tag': 'asset_tag', 'serial': 'serial_number',
+                'status': 'unit_status', 'case': 'in_case'}
+MAX_CSV_UNITS = 500
+
+
+def _csv_text(raw):
+    """Bytes from an upload as text. Excel's "CSV UTF-8" starts with a byte-order mark, which
+    utf-8-sig drops (otherwise the first heading reads "﻿barcode" and matches nothing)."""
+    for enc in ('utf-8-sig', 'cp1252', 'latin-1'):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('latin-1', errors='replace')
+
+
+def _csv_rows(text):
+    """(headings, rows as dicts with normalised keys). Comma, semicolon (European Excel) or tab."""
+    sample = text[:4096]
+    try:
+        dialect = csv.Sniffer().sniff(sample.splitlines()[0] if sample else ',', delimiters=',;\t')
+    except csv.Error:
+        dialect = csv.excel
+    reader = csv.reader(io.StringIO(text, newline=None), dialect)
+    rows = list(reader)
+    if not rows:
+        return [], []
+    heads = []
+    for h in rows[0]:
+        k = (h or '').strip().lower().replace(' ', '_').replace('-', '_')
+        heads.append(_CSV_ALIASES.get(k, k))
+    out = []
+    for i, r in enumerate(rows[1:], start=2):
+        if not any((c or '').strip() for c in r):
+            continue
+        d = {heads[j]: (r[j] or '').strip() for j in range(min(len(heads), len(r))) if heads[j]}
+        d['_row'] = i
+        out.append(d)
+    return heads, out
+
+
+def _csv_count(value, label):
+    """A whole number from a cell, or ValueError saying what is wrong with it."""
+    v = (value or '').strip()
+    if not v:
+        return None
+    if not v.isdigit():
+        raise ValueError(f'{label} “{v}” is not a whole number')
+    return int(v)
+
+
+def _truthy(v):
+    return (v or '').strip().lower() in ('1', 'true', 'yes', 'y', 'case')
+
 
 @equipment_bp.route('/equipment/import-csv', methods=['POST'])
 @login_required
 @crew_required
 def import_csv():
+    """Add and update equipment from a CSV (see CSV_COLUMNS). Answers what happened to every
+    row: {imported, updated, skipped, errors: ["Row 4: …"], rows: [{row, code, outcome, message}]}."""
     if not current_user.is_admin:
         return jsonify({'error': 'Admin access required'}), 403
     if 'file' not in request.files:
         return jsonify({'error': 'No file provided'}), 400
+    heads, rows = _csv_rows(_csv_text(request.files['file'].stream.read()))
+    if 'barcode' not in heads or 'name' not in heads:
+        found = ', '.join(h for h in heads if h) or 'none'
+        return jsonify({'error': f'The first row needs “barcode” and “name” headings. Found: {found}. '
+                                 'Download the template to see the layout.'}), 400
+
+    report = []
+
+    def note(row, code, outcome, message=''):
+        report.append({'row': row['_row'], 'code': code, 'outcome': outcome, 'message': message})
+
+    def find_type(code):
+        return Equipment.query.filter(db.func.lower(Equipment.barcode) == code.lower()).first()
+
+    unit_barcodes = {r.get('barcode', '').lower() for r in rows if r.get('asset_tag')}
+    seen_types, touched, case_links = set(), {}, []
     try:
-        raw = request.files['file'].stream.read()
-        try:
-            text = raw.decode('utf-8')
-        except UnicodeDecodeError:
-            text = raw.decode('latin-1')
-
-        stream     = io.StringIO(text, newline=None)
-        csv_reader = csv.DictReader(stream)
-
-        count   = 0
-        skipped = 0
-        errors  = []
-
-        for row_num, row in enumerate(csv_reader, start=2):
-            def _get(row, *keys):
-                for k in keys:
-                    for rk, rv in row.items():
-                        if rk and rk.strip().lower() == k.lower():
-                            return (rv or '').strip()
-                return ''
-
-            barcode = _get(row, 'barcode')
-            name    = _get(row, 'name')
-
-            if not barcode or not name:
-                skipped += 1
+        for row in rows:
+            code, name = row.get('barcode', ''), row.get('name', '')
+            if not code:
+                note(row, '', 'skipped', 'No barcode')
                 continue
-
-            if Equipment.query.filter_by(barcode=barcode).first():
-                skipped += 1
-                continue
-
-            qty_raw = _get(row, 'quantity_owned', 'quantity', 'qty')
+            tag = row.get('asset_tag', '')
             try:
-                qty = max(1, int(qty_raw)) if qty_raw else 1
-            except ValueError:
-                qty = 1
-
-            if _tag_taken(barcode):
-                skipped += 1
+                qty = _csv_count(row.get('quantity_owned'), 'Quantity')
+            except ValueError as e:
+                note(row, code, 'error', str(e))
                 continue
-            # Optional "tracking" column: individual = make one tagged item per unit of quantity
-            individual = _get(row, 'tracking', 'track').lower().startswith('indiv')
+            tracking_cell = row.get('tracking', '').lower()
+            individual = tracking_cell.startswith('indiv') or bool(tag) or _truthy(row.get('is_case'))
 
-            try:
-                eq = Equipment(
-                    barcode=barcode, name=name,
-                    category=_get(row, 'category'),
-                    location=_get(row, 'location'),
-                    notes=_get(row, 'notes'),
-                    quantity_owned=qty,
-                    tracking='individual' if individual else 'bulk',
-                )
-                db.session.add(eq)
-                if individual:
+            eq = touched.get(code.lower()) or find_type(code)
+            if tag:
+                # ── one tagged item ──────────────────────────────────────────
+                if eq is None:
+                    if not name:
+                        note(row, tag, 'error', 'No name for its type')
+                        continue
+                    if _tag_taken(code):
+                        note(row, code, 'error', f'Barcode {code} is already an item’s asset tag')
+                        continue
+                    eq = Equipment(barcode=code, name=name, category=row.get('category', ''),
+                                   location=row.get('location', ''), notes=row.get('notes', ''),
+                                   quantity_owned=0, tracking='individual',
+                                   is_case=_truthy(row.get('is_case')))
+                    db.session.add(eq)
                     db.session.flush()
-                    _create_units(eq, min(qty, 500))
-                count += 1
-            except Exception as row_exc:
-                errors.append(f"Row {row_num}: {row_exc}")
+                    note(row, code, 'added', f'New type {name}')
+                touched[code.lower()] = eq
+                status = (row.get('unit_status') or 'available').strip().lower()
+                status = {'out_of_use': 'quarantined', 'in_repair': 'repair'}.get(status.replace(' ', '_'), status)
+                if status not in UNIT_STATUSES or status == 'quarantined':
+                    status = 'repair' if status == 'quarantined' else None
+                if status is None:
+                    note(row, tag, 'error', f'Unknown status “{row.get("unit_status")}”')
+                    continue
+                unit = _unit_by_tag(tag)
+                if unit is not None:
+                    if unit.equipment_id != eq.id:
+                        note(row, tag, 'error', f'{tag} is already a {unit.equipment.name}')
+                        continue
+                    if row.get('serial_number'):
+                        unit.serial_number = row['serial_number']
+                    if row.get('unit_status') and unit.status != 'quarantined' and not unit.open_checkout:
+                        unit.status = status
+                    note(row, tag, 'updated')
+                else:
+                    if _tag_taken(tag):
+                        note(row, tag, 'error', f'{tag} is already the barcode of a type')
+                        continue
+                    eq.units.append(EquipmentUnit(asset_tag=tag, status=status,
+                                                  serial_number=row.get('serial_number') or None))
+                    eq.tracking = 'individual'
+                    note(row, tag, 'added')
+                if row.get('in_case'):
+                    case_links.append((row, tag, row['in_case']))
+                continue
 
+            # ── a type (one row per type) ────────────────────────────────────
+            if code.lower() in seen_types:
+                note(row, code, 'skipped', 'This barcode is in the file twice')
+                continue
+            seen_types.add(code.lower())
+            if eq is None:
+                if not name:
+                    note(row, code, 'skipped', 'No name')
+                    continue
+                if _tag_taken(code):
+                    note(row, code, 'error', f'{code} is already an item’s asset tag')
+                    continue
+                make = 0
+                if individual and code.lower() not in unit_barcodes:
+                    make = 1 if qty is None else qty
+                    if make > MAX_CSV_UNITS:
+                        note(row, code, 'error', f'{make} tagged items is more than {MAX_CSV_UNITS}. '
+                                                 'Import it as counted (bulk), or add the items in batches')
+                        continue
+                eq = Equipment(barcode=code, name=name, category=row.get('category', ''),
+                               location=row.get('location', ''), notes=row.get('notes', ''),
+                               quantity_owned=(qty if qty is not None else 1) if not individual else make,
+                               tracking='individual' if individual else 'bulk',
+                               is_case=_truthy(row.get('is_case')))
+                db.session.add(eq)
+                db.session.flush()
+                if make:
+                    _create_units(eq, make)
+                touched[code.lower()] = eq
+                note(row, code, 'added')
+                continue
+
+            # an existing type: update what the row fills in
+            touched[code.lower()] = eq
+            changed, notes_ = [], []
+            for key in ('name', 'category', 'location', 'notes'):
+                if row.get(key) and row[key] != (getattr(eq, key) or ''):
+                    setattr(eq, key, row[key])
+                    changed.append(key)
+            if qty is not None:
+                if eq.is_individual:
+                    if qty != len(eq.units) and code.lower() not in unit_barcodes:
+                        notes_.append(f'quantity left at {eq.owned}: tagged items are added on its page')
+                else:
+                    out = sum(b.outstanding for b in eq.bulk_checkouts if b.returned_at is None)
+                    if qty < out:
+                        notes_.append(f'quantity left at {eq.quantity_owned}: {out} are checked out')
+                    elif qty != eq.quantity_owned:
+                        changed.append(f'quantity {eq.quantity_owned} → {qty}')
+                        eq.quantity_owned = qty
+            if tracking_cell and ('individual' if tracking_cell.startswith('indiv') else 'bulk') != eq.tracking_mode:
+                notes_.append(f'tracking left as {eq.tracking_mode} (change it on its page)')
+            if changed:
+                note(row, code, 'updated', ', '.join(changed) + ('; ' + '; '.join(notes_) if notes_ else ''))
+            else:
+                note(row, code, 'skipped', '; '.join(notes_) or 'Already up to date')
+
+        db.session.flush()
+        from routes.cases import add_to_case
+        for row, tag, case_tag in case_links:
+            unit, case = _unit_by_tag(tag), _unit_by_tag(case_tag)
+            if not case or not case.is_case:
+                note(row, tag, 'error', f'Case {case_tag} not found, so {tag} was not packed')
+                continue
+            if unit.case_link and unit.case_link.case_id == case.id:
+                continue
+            _, err = add_to_case(case, unit, move=True)
+            if err:
+                note(row, tag, 'error', err[0])
+        for eq in touched.values():
+            if eq.is_individual:
+                eq.quantity_owned = len(eq.units)
         db.session.commit()
-        return jsonify({'success': True, 'imported': count, 'skipped': skipped, 'errors': errors})
-    except Exception as exc:
+    except Exception as exc:                 # noqa: BLE001
         db.session.rollback()
-        return jsonify({'error': f'Import failed: {exc}'}), 400
+        return jsonify({'error': f'Import failed, nothing was changed: {exc}'}), 400
+
+    report.sort(key=lambda r: r['row'])
+    count = lambda o: sum(1 for r in report if r['outcome'] == o)
+    return jsonify({'success': True, 'imported': count('added'), 'updated': count('updated'),
+                    'skipped': count('skipped'), 'failed': count('error'),
+                    'errors': [f"Row {r['row']} ({r['code']}): {r['message']}" for r in report if r['outcome'] == 'error'],
+                    'rows': report})
+
+
+@equipment_bp.route('/equipment/export.csv')
+@login_required
+@crew_required
+def export_csv():
+    """Everything needed to rebuild the equipment list: types, tagged items, cases."""
+    if not current_user.is_admin:
+        return jsonify({'error': 'Admin access required'}), 403
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(CSV_COLUMNS)
+    for eq in sorted(Equipment.query.all(), key=lambda e: (e.name or '').lower()):
+        base = [eq.barcode, eq.name, eq.category or '', eq.location or '', eq.notes or '']
+        case = 'yes' if eq.is_case else ''
+        if not eq.is_individual or not eq.units:
+            w.writerow(base + [eq.owned, eq.tracking_mode, case, '', '', '', ''])
+            continue
+        for u in eq.units:
+            w.writerow(base + [eq.owned, 'individual', case, u.asset_tag, u.serial_number or '',
+                               u.status or 'available', u.case_link.case.asset_tag if u.case_link else ''])
+    data = '﻿' + buf.getvalue()          # Excel opens it as UTF-8
+    return send_file(io.BytesIO(data.encode('utf-8')), mimetype='text/csv', as_attachment=True,
+                     download_name=f'equipment_{datetime.now():%Y-%m-%d}.csv')
 
 
 # ---------------------------------------------------------------------------
@@ -760,7 +1007,8 @@ def generate_barcodes():
         layout        = data.get('layout', 'portrait')
         card_w_mm     = float(data.get('card_width_mm',  60 if layout == 'portrait' else 90))
         card_h_mm     = float(data.get('card_height_mm', 80 if layout == 'portrait' else 55))
-        base_url      = (data.get('base_url') or request.url_root or '').rstrip('/')
+        from routes.unit_tracking import public_base_url, remember_label_host
+        base_url      = (data.get('base_url') or public_base_url()).rstrip('/')
 
         # 'item' (alias 'group'): one group label per type, for the case or shelf.
         # 'unit': one label per individual item.  'both': group label, then its items.
@@ -1099,6 +1347,8 @@ def generate_barcodes():
 
         c.save()
         pdf_buffer.seek(0)
+        remember_label_host(base_url)
+        db.session.commit()
         filename = f"equipment_{'unit_' if mode == 'unit' else ''}tags_{layout}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
         return send_file(pdf_buffer, mimetype='application/pdf',
                          as_attachment=True, download_name=filename)
@@ -1155,7 +1405,8 @@ def check_equipment_quantity(id):
         start, end = _event_window(ev)
         return start <= t_end and t_start <= end
 
-    allocated = sum((line.quantity or 0) for line in lines if _counts(line))
+    from services.gear_bookings import line_qty
+    allocated = sum(line_qty(line) for line in lines if _counts(line))
 
     if eq.is_individual:
         owned = sum(1 for u in eq.units if u.status == 'available')

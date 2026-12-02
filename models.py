@@ -245,6 +245,8 @@ class EquipmentUnit(db.Model):
             return self.status
         if self.open_checkout:
             return 'out'
+        if self.case_link is not None and self.case_link.missing_at is not None:
+            return 'missing'                 # flagged missing from its case: not on the shelf
         if self.allocations():
             return 'booked'
         return 'available'
@@ -261,7 +263,8 @@ class EquipmentUnit(db.Model):
         return due_state(latest_due_by_kind(self.maintenance), today)
 
 
-UNIT_STATE_LABELS = {**UNIT_STATUS_LABELS, 'out': 'Checked out', 'booked': 'Booked'}
+UNIT_STATE_LABELS = {**UNIT_STATUS_LABELS, 'out': 'Checked out', 'booked': 'Booked',
+                     'missing': 'Missing from its case'}
 
 MAINTENANCE_KINDS   = ('pat', 'inspection', 'repair')
 MAINTENANCE_LABELS  = {'pat': 'PAT test', 'inspection': 'Inspection', 'repair': 'Repair'}
@@ -302,16 +305,27 @@ class UnitCheckout(db.Model):
     id             = db.Column(db.Integer, primary_key=True)
     unit_id        = db.Column(db.Integer, db.ForeignKey('equipment_unit.id', ondelete='CASCADE'),
                                nullable=False, index=True)
-    event_id       = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='CASCADE'),
-                               nullable=False, index=True)
+    # NULL once the event is deleted: the history stays, with the title kept in event_title
+    event_id       = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='SET NULL'),
+                               nullable=True, index=True)
+    event_title    = db.Column(db.String(200))
     checked_out_by = db.Column(db.String(80))
     checked_out_at = db.Column(db.DateTime, default=datetime.now, nullable=False)
     returned_by    = db.Column(db.String(80))
     returned_at    = db.Column(db.DateTime, index=True)
     notes          = db.Column(db.Text)
+    # A forced scan that moved the unit off another event closed this check-out (Undo reopens it)
+    moved_from_id  = db.Column(db.Integer)
+    # The pick list line this scan allocated the unit to (Undo takes the allocation back)
+    allocated_line_id = db.Column(db.Integer)
     unit  = db.relationship('EquipmentUnit', backref=db.backref(
         'checkouts', cascade='all, delete-orphan', order_by='UnitCheckout.checked_out_at.desc()'))
-    event = db.relationship('Event', backref=db.backref('unit_checkouts', cascade='all, delete-orphan'))
+    # No delete cascade: deleting an event keeps its gear history (see _keep_gear_history)
+    event = db.relationship('Event', backref=db.backref('unit_checkouts'))
+
+    @property
+    def title(self):
+        return self.event.title if self.event else (self.event_title or 'a deleted event')
 
     def to_dict(self):
         ev, u = self.event, self.unit
@@ -322,7 +336,7 @@ class UnitCheckout(db.Model):
             'equipment_id':   u.equipment_id if u else None,
             'equipment_name': u.equipment.name if u and u.equipment else '',
             'event_id':       self.event_id,
-            'event_title':    ev.title if ev else '',
+            'event_title':    self.title,
             'event_date':     ev.event_date.strftime('%d %b %Y') if ev and ev.event_date else '',
             'checked_out_by': self.checked_out_by or '',
             'checked_out_at': self.checked_out_at.strftime('%d %b %Y, %H:%M') if self.checked_out_at else '',
@@ -495,8 +509,9 @@ class BulkCheckout(db.Model):
     id                = db.Column(db.Integer, primary_key=True)
     equipment_id      = db.Column(db.Integer, db.ForeignKey('equipment.id', ondelete='CASCADE'),
                                   nullable=False, index=True)
-    event_id          = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='CASCADE'),
-                                  nullable=False, index=True)
+    event_id          = db.Column(db.Integer, db.ForeignKey('event.id', ondelete='SET NULL'),
+                                  nullable=True, index=True)
+    event_title       = db.Column(db.String(200))          # kept when the event is deleted
     quantity          = db.Column(db.Integer, nullable=False, default=1)
     quantity_returned = db.Column(db.Integer, nullable=False, default=0)
     checked_out_by    = db.Column(db.String(80))
@@ -506,7 +521,11 @@ class BulkCheckout(db.Model):
     notes             = db.Column(db.Text)
     equipment = db.relationship('Equipment', backref=db.backref(
         'bulk_checkouts', cascade='all, delete-orphan', order_by='BulkCheckout.checked_out_at.desc()'))
-    event     = db.relationship('Event', backref=db.backref('bulk_checkouts', cascade='all, delete-orphan'))
+    event     = db.relationship('Event', backref=db.backref('bulk_checkouts'))
+
+    @property
+    def title(self):
+        return self.event.title if self.event else (self.event_title or 'a deleted event')
 
     @property
     def outstanding(self):
@@ -519,7 +538,7 @@ class BulkCheckout(db.Model):
             'equipment_id':      self.equipment_id,
             'equipment_name':    eq.name if eq else '',
             'event_id':          self.event_id,
-            'event_title':       ev.title if ev else '',
+            'event_title':       self.title,
             'event_date':        ev.event_date.strftime('%d %b %Y') if ev and ev.event_date else '',
             'quantity':          self.quantity or 0,
             'quantity_returned': self.quantity_returned or 0,
@@ -1202,6 +1221,92 @@ class CaseItem(db.Model):
             'missing_by':     self.missing_by or '',
             'missing_event':  self.missing_event.title if self.missing_event else '',
         }
+
+
+# ---------------------------------------------------------------------------
+# Gear history and labels
+# ---------------------------------------------------------------------------
+
+class GearStillOut(Exception):
+    """Raised when something tries to delete an event that still has gear checked out to it."""
+
+
+def gear_out_on_event(event):
+    """What is still checked out to an event: (unit check-outs, bulk check-outs)."""
+    units = [c for c in (event.unit_checkouts or []) if c.returned_at is None]
+    bulk = [b for b in (event.bulk_checkouts or []) if b.returned_at is None]
+    return units, bulk
+
+
+def gear_out_message(event):
+    units, bulk = gear_out_on_event(event)
+    if not units and not bulk:
+        return None
+    parts = [c.unit.asset_tag for c in units[:5] if c.unit]
+    parts += [f'{b.outstanding} × {b.equipment.name}' for b in bulk[:5] if b.equipment]
+    n = len(units) + sum(b.outstanding for b in bulk)
+    more = ' and more' if len(units) > 5 or len(bulk) > 5 else ''
+    return (f'{event.title} still has {n} item{"" if n == 1 else "s"} of gear checked out '
+            f'({", ".join(parts)}{more}). Scan it back in, or mark it lost, before deleting the event.')
+
+
+@_sa_event.listens_for(_Session, 'before_flush')
+def _keep_gear_history(session, flush_context, instances):
+    """Deleting an event never deletes its check-out history: the rows keep the event's title
+    and lose the link. An event with gear still out can't be deleted at all."""
+    for obj in list(session.deleted):
+        if not isinstance(obj, Event):
+            continue
+        msg = gear_out_message(obj)
+        if msg:
+            raise GearStillOut(msg)
+        for c in list(obj.unit_checkouts or []) + list(obj.bulk_checkouts or []):
+            if not c.event_title:
+                c.event_title = obj.title
+            c.event_id = None
+
+
+# A printed QR label holds a row id (/equipment/unit/98/view). SQLite reuses the highest id
+# after that row is deleted, so an old sticker would silently point at the next new item.
+# Never hand out an id at or below one that has been deleted.
+_ID_FLOOR_KEY = 'id_floor:{}'
+
+
+def _id_floor(connection, table):
+    st = AppSetting.__table__
+    row = connection.execute(st.select().where(st.c.key == _ID_FLOOR_KEY.format(table))).first()
+    try:
+        return int(row.value) if row else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _never_reuse_ids(model):
+    table = model.__table__
+
+    @_sa_event.listens_for(model, 'before_insert')
+    def _next_id(mapper, connection, target):
+        if target.id is not None or connection.dialect.name != 'sqlite':
+            return                           # other databases use sequences, which never go back
+        top = connection.execute(db.select(db.func.max(table.c.id))).scalar() or 0
+        last = connection.info.get(('last_id', table.name), 0)
+        target.id = max(top, _id_floor(connection, table.name), last) + 1
+        connection.info[('last_id', table.name)] = target.id
+
+    @_sa_event.listens_for(model, 'after_delete')
+    def _raise_floor(mapper, connection, target):
+        key = _ID_FLOOR_KEY.format(table.name)
+        if target.id is None or target.id <= _id_floor(connection, table.name):
+            return
+        st = AppSetting.__table__
+        if connection.execute(st.select().where(st.c.key == key)).first():
+            connection.execute(st.update().where(st.c.key == key).values(value=str(target.id)))
+        else:
+            connection.execute(st.insert().values(key=key, value=str(target.id), updated_by='system'))
+
+
+for _m in (Equipment, EquipmentUnit, Consumable):
+    _never_reuse_ids(_m)
 
 
 # Training sign-off tables (kept in their own module; see models_training.py)
