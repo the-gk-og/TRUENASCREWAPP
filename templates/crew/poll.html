@@ -16,6 +16,8 @@
     .pg-cell.maybe { background: var(--warning); color: #111; }
     .pg-cell.no    { background: var(--danger); color: #fff; }
     .pg-cell.none  { border: 1px dashed var(--border); color: var(--text-muted); }
+    .pg-added { display:block; margin-top:.2rem; font-size:.72rem; font-weight:600; color:var(--success, #15803d); white-space:nowrap; }
+    .pg-added-t { color:var(--success, #15803d); font-weight:600; }
     .pg-note { display: block; max-width: 11rem; margin: .2rem auto 0; font-size: .76rem; color: var(--text-secondary); overflow-wrap: anywhere; }
     .pg-tot td, .pg-tot th { background: var(--bg-nav-hover, var(--bg-card)); font-size: .82rem; }
     .pg-tot .t { display: block; white-space: nowrap; }
@@ -109,6 +111,7 @@
                         <span class="sr-only">{{ r.answer|capitalize }}</span>
                     </span>
                     {% if r.note %}<span class="pg-note">{{ r.note }}</span>{% endif %}
+                    {% if row.user.id in grid.added[s.id] %}<span class="pg-added" title="On a shift for this date"><i class="fas fa-user-check" aria-hidden="true"></i> Added</span>{% endif %}
                     {% else %}
                     <span class="pg-cell none" title="No answer">–</span>
                     {% endif %}
@@ -126,8 +129,9 @@
                     <span class="t yes">{{ t.yes }} yes</span>
                     <span class="t">{{ t.maybe }} maybe · {{ t.no }} no</span>
                     {% if t.waiting %}<span class="t" style="color:var(--text-muted)">{{ t.waiting }} waiting</span>{% endif %}
-                    <button type="button" class="btn btn-primary btn-sm pg-add" data-assign="{{ s.id }}"{% if not t.yes and not t.maybe %} disabled{% endif %}>
-                        <i class="fas fa-user-plus"></i> Add Yes people
+                    {% if t.added %}<span class="t pg-added-t">{{ t.added }} added</span>{% endif %}
+                    <button type="button" class="btn {{ 'btn-secondary' if t.all_added else 'btn-primary' }} btn-sm pg-add" data-assign="{{ s.id }}"{% if not t.yes and not t.maybe %} disabled{% endif %}>
+                        <i class="fas fa-user-plus"></i> {{ 'Add more people' if t.all_added else 'Add Yes people' }}
                     </button>
                 </td>
                 {% endfor %}
@@ -270,8 +274,13 @@
           }
         }
         d.close();
-        const left = skipped.length ? ` · ${skipped.length} not added (${skipped.map((s) => s.name).join(', ')})` : '';
-        SW.toast(`Added ${added} ${added === 1 ? 'person' : 'people'} to the event${left}`, skipped.length && !added ? 'error' : 'ok');
+        const already = skipped.filter((s) => s.already);
+        const other = skipped.filter((s) => !s.already);
+        const parts = [`Added ${added} ${added === 1 ? 'person' : 'people'} to the event`];
+        if (already.length) parts.push(`${already.length} already added`);
+        if (other.length) parts.push(`${other.length} not added (${other.map((s) => `${s.name}: ${s.reason}`).join('; ')})`);
+        SW.toast(parts.join(' · '), other.length && !added ? 'error' : 'ok');
+        SW.reloadSoon();
       } catch (ex) {
         if (ex !== SW.CANCEL) fail(ex.message || 'Something went wrong');
       }

@@ -367,7 +367,7 @@ def test_shift_assignment_sends_email(app, admin):
 def test_add_all_crew_emails_everyone_but_you(app, admin):
     eid = mk(admin, title='Gala')
     with _outbox(app) as outbox:
-        assert admin.post(f'/events/{eid}/team/add-all').get_json()['added'] == 3
+        assert admin.post(f'/events/{eid}/team/add-all').get_json()['added'] == 2     # admins aren't bulk-added
         assert sorted(m.recipients[0] for m in outbox) == ['alice@x.test', 'bob@x.test']
 
 
@@ -375,7 +375,7 @@ def test_add_all_crew_skips_staff(app, admin):
     db.session.add(User(username='stan', user_role='staff', email='stan@x.test'))
     db.session.commit()
     eid = mk(admin, title='Gala')
-    assert admin.post(f'/events/{eid}/team/add-all').get_json()['added'] == 3        # boss, alice, bob
+    assert admin.post(f'/events/{eid}/team/add-all').get_json()['added'] == 2        # alice, bob (not the admin)
     assert CrewAssignment.query.filter_by(event_id=eid, crew_member='stan').first() is None
 
 

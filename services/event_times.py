@@ -69,3 +69,118 @@ def when_text(event, sep: str = ' · ') -> str:
     if not ts:
         return main
     return sep.join([main] + [f'{t.label}: {range_text(t)}' for t in ts])
+
+
+# ---------------------------------------------------------------------------
+# Moving an event: everything that hangs off its date moves with it
+# ---------------------------------------------------------------------------
+
+def booked_people(event) -> list:
+    """Shift assignments on ``event`` that someone is still on (not declined)."""
+    from models import Shift, ShiftAssignment
+    return (ShiftAssignment.query.join(Shift)
+            .filter(Shift.event_id == event.id, ShiftAssignment.status != 'rejected').all())
+
+
+def move_parts(event, delta, *, times: bool = True) -> list:
+    """Move what hangs off ``event``'s date by ``delta``: labeled times (unless ``times`` is
+    False, when the caller sets them), schedule items, shifts, task due dates and pick-list
+    holds.  Running-order start times are stored as a time of day, so they follow the event
+    on their own.  Nothing is committed.  Returns the moved assignments people are still on,
+    for :func:`notify_moved_shifts`."""
+    from models import EventSchedule, EventTask, PickListItem, Shift
+    if not delta:
+        return []
+    if times:
+        for t in event.times:
+            t.start_time, t.end_time = t.start_time + delta, t.end_time + delta
+    for s in EventSchedule.query.filter_by(event_id=event.id).all():
+        s.scheduled_time = s.scheduled_time + delta
+    moved = []
+    for sh in Shift.query.filter_by(event_id=event.id).all():
+        sh.shift_date, sh.shift_end_date = sh.shift_date + delta, sh.shift_end_date + delta
+        for a in sh.assignments:
+            a.reminder_sent_at = None             # the "your shift is tomorrow" reminder is due again
+            if a.status != 'rejected':
+                moved.append(a)
+    for t in EventTask.query.filter_by(event_id=event.id).filter(EventTask.due_date.isnot(None)).all():
+        t.due_date = t.due_date + delta
+    for p in PickListItem.query.filter_by(event_id=event.id).all():
+        if p.hold_from:
+            p.hold_from = p.hold_from + delta
+        if p.hold_until:
+            p.hold_until = p.hold_until + delta
+    return moved
+
+
+def moved_clashes(assignments) -> list[dict]:
+    """After a move: who now clashes with something else, for the organiser to sort out."""
+    from services.availability_service import find_conflicts
+    out = []
+    for a in assignments:
+        sh = a.shift
+        c = find_conflicts(a.user_id, sh.shift_date, sh.shift_end_date, exclude_assignment_id=a.id)
+        if c:
+            out.append({'user_id': a.user_id, 'name': a.user.shown_name if a.user else '?',
+                        'conflicts': [x['title'] for x in c]})
+    return out
+
+
+def _call_text(sh) -> str:
+    s, e = sh.shift_date, sh.shift_end_date
+    end = e.strftime('%I:%M %p').lstrip('0') if e.date() == s.date() else f'{_d(e)}, {_t(e)}'
+    return f'{_d(s)}, {_t(s)} – {end}'
+
+
+def notify_moved_shifts(event, assignments, actor_id=None) -> None:
+    """Tell crew their call time changed: Web Push ("New shifts" setting) and email.
+    Runs after the request (inline in tests).  Never raises."""
+    from flask import current_app, request
+    try:
+        base = request.url_root.rstrip('/')
+    except RuntimeError:
+        base = ''
+    jobs = []
+    for a in assignments:
+        if a.user_id == actor_id or not a.user:
+            continue
+        sh = a.shift
+        jobs.append({'user_id': a.user_id, 'email': a.user.email, 'name': a.user.shown_name,
+                     'event': event.title, 'role': sh.role or 'Crew', 'when': _call_text(sh),
+                     'where': sh.location or event.location or '', 'url': f'/events/{event.id}'})
+    if not jobs:
+        return
+    app = current_app._get_current_object()
+
+    def run():
+        from html import escape
+        from services.push_service import send_to_user
+        from services.email_service import send_html_email
+        with app.app_context():
+            for j in jobs:
+                try:
+                    send_to_user(j['user_id'], 'shift_assigned', f"Call time changed: {j['event']}",
+                                 f"{j['role']} · {j['when']}", j['url'])
+                    if not j['email']:
+                        continue
+                    rows = [('Event', j['event']), ('Role', j['role']), ('New time', j['when'])]
+                    if j['where']:
+                        rows.append(('Where', j['where']))
+                    table = ''.join(f'<tr><td style="padding:6px 14px 6px 0;color:#6b7280">{escape(k)}</td>'
+                                    f'<td style="padding:6px 0;font-weight:600">{escape(v)}</td></tr>'
+                                    for k, v in rows)
+                    html = (f'<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px">'
+                            f'<h2 style="margin:0 0 12px">Your call time has changed</h2>'
+                            f'<p>Hi {escape(j["name"])}, {escape(j["event"])} has moved. Your shift is now:</p>'
+                            f'<table style="border-collapse:collapse">{table}</table>'
+                            f'<p><a href="{escape(base + j["url"])}">Open the event</a></p></div>')
+                    text = (f'Your call time has changed\n\n' + '\n'.join(f'{k}: {v}' for k, v in rows)
+                            + f'\n\n{base}{j["url"]}')
+                    send_html_email(f"Call time changed: {j['event']}", j['email'], html, text)
+                except Exception as exc:                   # noqa: BLE001
+                    print(f'⚠️  Call-time notice to user {j["user_id"]} failed: {exc}')
+    if app.config.get('TESTING'):
+        run()
+    else:
+        import threading
+        threading.Thread(target=run, daemon=True, name='moved-shifts').start()

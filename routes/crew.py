@@ -165,31 +165,12 @@ def remove_crew(id):
 @login_required
 @crew_required
 def assign_all_crew():
+    """Older entry point for "add all crew": same checks and result as the event page's Add all crew."""
     if not current_user.is_admin:
         return jsonify({'error': 'Admin access required'}), 403
-    data     = request.json
-    event_id = data.get('event_id')
-    event    = Event.query.get_or_404(event_id)
-    added    = 0
-    pushes   = []
-    for user in User.query.filter(User.user_role.in_(['crew', 'crew_admin'])).all():
-        if not CrewAssignment.query.filter_by(event_id=event_id, crew_member=user.username).first():
-            db.session.add(CrewAssignment(event_id=event_id, crew_member=user.username,
-                                          role='Crew Member', assigned_via='webapp'))
-            added += 1
-            pushes.append(dict(user_id=user.id, kind='event_assigned', title=f'Added to {event.title}',
-                               body=when_text(event), url=f'/events/{event.id}'))
-            if user.email:
-                send_crew_assignment_email(
-                    recipient_email=user.email, username=user.shown_name,
-                    event_title=event.title,
-                    event_date=when_text(event),
-                    event_location=event.location or 'TBD',
-                    role='Crew Member',
-                )
-    db.session.commit()
-    push_service.send_async(pushes)
-    return jsonify({'success': True, 'added': added})
+    from routes.events import add_everyone
+    event = Event.query.get_or_404((request.get_json(silent=True) or {}).get('event_id'))
+    return jsonify({'success': True, **add_everyone(event)})
 
 
 @crew_bp.route('/crew/resend-notification', methods=['POST'])

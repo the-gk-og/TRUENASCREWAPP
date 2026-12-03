@@ -180,11 +180,11 @@ def _nothing(text):
 # ── sections ────────────────────────────────────────────────────────────────
 
 def _overview(event, end):
-    from services.event_times import times_for, range_text
+    from services.event_times import times_for
     from services.user_names import name_for
     rows = [['When', _when(event.event_date, end, event.all_day)]]
-    for t in times_for(event):
-        rows.append([t.label, range_text(t).replace('→', 'to').replace('–', '-')])
+    for t in times_for(event):                           # same "7:00 pm" style as the rest of the pack
+        rows.append([t.label, _when(t.start_time, t.end_time)])
     rows.append(['Where', event.location or 'Not set'])
     if event.created_by:
         rows.append(['Organiser', name_for(event.created_by) or event.created_by])
@@ -338,7 +338,7 @@ def _callsheet(event):
         seen.add(a.user.id)
         call = _t(s.shift_date) if one_day else f'{_d(s.shift_date)}, {_t(s.shift_date)}'
         rows.append([Paragraph(escape(call), S['big']), Paragraph(escape(a.user.shown_name), S['big']),
-                     _p(s.role or ''), _p(f'until {_t(s.shift_end_date)}' if s.shift_end_date else ''),
+                     _p(s.role or ''), _p(_t(s.shift_end_date) if s.shift_end_date else ''),
                      _p('' if a.status in ('accepted', 'confirmed') else 'Not confirmed', 'small')])
     for ca in event.crew_assignments:                     # on the event, but no shift time yet
         user = User.query.filter_by(username=ca.crew_member).first()
@@ -347,8 +347,13 @@ def _callsheet(event):
             rows.append([_nothing('No time set'), Paragraph(escape(user.shown_name), S['big']), _p(ca.role or ''), '', ''])
     if not rows:
         return [_nothing('Nobody is on this event yet.')]
-    w = 26 * mm if one_day else 46 * mm
-    out = [_table(['Call', 'Name', 'Role', '', ''], rows, [w, WIDTH * .34, WIDTH * .22, 26 * mm, WIDTH * .44 - w - 26 * mm])]
+    # Fixed widths that fit "Fri 26 Mar, 10:30 am" on one line and leave the reply column room
+    # for "Not confirmed" (it used to get what was left over: a letter wide on a multi-day event).
+    w = 26 * mm if one_day else 56 * mm
+    until, reply = 24 * mm, 28 * mm
+    rest = WIDTH - w - until - reply
+    out = [_table(['Call', 'Name', 'Role', 'Until', 'Reply'], rows,
+                  [w, rest * .58, rest * .42, until, reply])]
     if EventSchedule.query.filter_by(event_id=event.id).count():
         out += [Paragraph('Key times', S['h2'])] + _schedule(event)
     return out
@@ -378,7 +383,8 @@ def _notes(event):
     out = []
     for n in notes:
         out.append(KeepTogether([
-            Paragraph(f'<b>{escape(name_for(n.created_by) or n.created_by or "")}</b> · {n.created_at.strftime("%d %b %Y, %I:%M %p")}', S['small']),
+            Paragraph(f'<b>{escape(name_for(n.created_by) or n.created_by or "")}</b> · '
+                      f'{n.created_at.strftime("%d %b %Y").lstrip("0")}, {_t(n.created_at)}', S['small']),
             _p(n.content), Spacer(1, 8)]))
     return out
 
@@ -398,7 +404,8 @@ def generate_event_pdf(event_id: int, parts=None):
     kind = PDF_PARTS[chosen[0]] if single else 'Event pack'
 
     end = event.event_end_date
-    printed = datetime.now().strftime('%d %b %Y, %I:%M %p').lstrip('0')
+    now = datetime.now()
+    printed = f"{now.strftime('%d %b %Y').lstrip('0')}, {_t(now)}"
 
     def frame(canvas, doc):
         canvas.saveState()

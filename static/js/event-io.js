@@ -57,10 +57,11 @@
     const fd = new FormData(); fd.append('file', f); fd.append('mode', 'append');
     const busy = SW.toast(`Importing ${f.name}…`);
     try {
-      const r = await postForm(`/events/${CFG.eventId}/io/import/${kind}`, fd);
+      const r = await importRows(`/events/${CFG.eventId}/io/import/${kind}`, fd);
       SW.toast(`Added ${r.imported} ${r.imported === 1 ? 'item' : 'items'} to the ${K.label.toLowerCase()} from ${f.name}`);
       SW.reloadSoon();
     } catch (e) {
+      if (e === SW.CANCEL) return;
       const d = SW.dialog({ title: `Couldn't import ${f.name}`, wide: true });
       const box = el('div');
       showProblems(box, e);
@@ -281,6 +282,37 @@
   }
 
   // ===================================================================== menu
+  /**
+   * Import a file. When some rows have problems the server imports nothing and says how many rows
+   * are fine (can_skip): offer to import those and leave the bad ones out. After an import, list
+   * rows that were skipped and rows with no date that went on the event's first day.
+   */
+  async function importRows(url, fd) {
+    let r;
+    try { r = await postForm(url, fd); } catch (e) {
+      const p = e.payload || {};
+      if (!p.can_skip) throw e;
+      const lines = (p.problems || []).map((x) => `• Row ${x.row}: ${x.message}`).join('\n') + (p.more ? `\n…and ${p.more} more` : '');
+      const ok = await SW.confirm(`${e.message}\n\n${lines}`, {
+        title: 'Some rows have problems', cancelText: 'Cancel',
+        okText: `Import the other ${p.good_rows} ${p.good_rows === 1 ? 'row' : 'rows'}` });
+      if (!ok) throw SW.CANCEL;
+      fd.set('skip_bad', '1');
+      r = await postForm(url, fd);
+    }
+    const notes = [];
+    if (r.skipped_rows && r.skipped_rows.length) {
+      notes.push('Left out:\n' + r.skipped_rows.map((x) => `• Row ${x.row}: ${x.message}`).join('\n'));
+    }
+    if (r.no_date && r.no_date.length) {
+      const fmt = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      notes.push('These rows had no date, so they went on the event\'s first day. Check they are on the right day:\n' +
+        r.no_date.map((x) => `• Row ${x.row}: ${x.title} → ${fmt(x.when)}`).join('\n'));
+    }
+    if (notes.length) await SW.confirm(notes.join('\n\n'), { title: `Imported ${r.imported} ${r.imported === 1 ? 'item' : 'items'}`, okText: 'OK', cancelText: 'Close' });
+    return r;
+  }
+
   async function postForm(url, fd) {
     let res;
     try {
@@ -375,19 +407,19 @@
         go.disabled = true;
         const label = go.innerHTML; go.innerHTML = '<i class="fas fa-spinner fa-spin"></i>Importing…';
         try {
-          const r = await postForm(`${base}/import/${kind}`, fd);
+          const r = await importRows(`${base}/import/${kind}`, fd);
           result.hidden = false; result.className = 'sw-io-result ok';
           result.textContent = `Imported ${r.imported} ${r.imported === 1 ? 'item' : 'items'}.`;
           SW.toast(`${r.imported} ${K.label.toLowerCase()} ${r.imported === 1 ? 'item' : 'items'} imported`);
           SW.reloadSoon();
         } catch (e) {
-          showProblems(result, e);
+          if (e !== SW.CANCEL) showProblems(result, e);
           go.disabled = false;
         } finally { go.innerHTML = label; }
       });
       sheet.appendChild(imp);
       const hint = el('p', 'sw-hint');
-      hint.textContent = 'Import is all-or-nothing: if any row has a problem nothing changes and the problems are listed. Rows marked "(example)" are ignored.';
+      hint.textContent = 'If any row has a problem nothing changes until you choose: fix the file, or import the other rows without it. Rows marked "(example)" are ignored.';
       sheet.appendChild(hint);
     }
     panel.appendChild(sheet);

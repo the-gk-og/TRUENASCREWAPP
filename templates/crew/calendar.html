@@ -2,6 +2,13 @@
 {% block title %}Calendar - ShowWise{% endblock %}
 
 {% block content %}
+<style>
+  /* Month view: long titles end in "…" instead of being cut mid-word (the full title is in the
+     tooltip and the detail popup), and a busy day shows a few events then "+N more". */
+  .sw-cal .fc-daygrid-event .fc-event-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .sw-cal .fc-daygrid-dot-event, .sw-cal .fc-daygrid-block-event .fc-event-main-frame { min-width:0; overflow:hidden; }
+  .sw-cal .fc-daygrid-more-link { font-weight:600; font-size:.78rem; }
+</style>
 <div class="sw-page-head">
   <div>
     <h1>Calendar</h1>
@@ -82,7 +89,7 @@ const cal = new FullCalendar.Calendar($('calendar'), {
   // Month, Week, Day and List at every width; on a narrow screen the buttons wrap onto their own row
   headerToolbar: { left: 'prev,next today', center: 'title', right: VIEWS.join(',') },
   buttonText: { today: 'Today', month: 'Month', week: 'Week', day: 'Day', list: 'List' },
-  height: 'auto', dayMaxEvents: true, nowIndicator: true, navLinks: true, selectable: true,
+  height: 'auto', dayMaxEvents: 4, nowIndicator: true, navLinks: true, selectable: true,
   scrollTime: '08:00:00', eventTimeFormat: { hour: 'numeric', minute: '2-digit', meridiem: 'short' },
   slotLabelFormat: { hour: 'numeric', minute: '2-digit', meridiem: 'short' },
   noEventsContent: 'Nothing scheduled in this period',
@@ -129,9 +136,9 @@ async function moved(info) {
       await SW.api('PUT', `/events/times/${x.time_id}/move`, {
         event_date: SW.toInput(ev.start), event_end_date: ev.end ? SW.toInput(ev.end) : null });
     } else if (x.kind === 'event') {
-      await SW.api('PUT', `/events/${x.event_id}/move`, {
+      await SW.moveEvent((extra) => SW.api('PUT', `/events/${x.event_id}/move`, {
         all_day: ev.allDay, event_date: SW.toInput(ev.start, ev.allDay),
-        event_end_date: ev.end ? SW.toInput(ev.end, ev.allDay) : null });
+        event_end_date: ev.end ? SW.toInput(ev.end, ev.allDay) : null, ...extra }));
     } else if (x.kind === 'shift') {
       const body = { start: SW.toInput(ev.start), end: SW.toInput(ev.end || new Date(ev.start.getTime() + 3600000)) };
       try { await SW.api('PUT', `/events/shift-assignments/${x.assignment_id}/move`, body); }
@@ -144,7 +151,7 @@ async function moved(info) {
       }
     }
     SW.toast('Updated'); cal.refetchEvents();
-  } catch (e) { info.revert(); SW.toast(e.message, 'error'); }
+  } catch (e) { info.revert(); if (e !== SW.CANCEL) SW.toast(e.message, 'error'); }
 }
 
 // ---- detail popup ----

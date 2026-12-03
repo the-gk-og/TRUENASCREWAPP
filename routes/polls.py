@@ -364,7 +364,18 @@ def assign_slot(poll_id, slot_id):
         params.update(start=data['start'], end=data.get('end'))
     elif not slot.all_day and slot.end:
         params.update(start=slot.start.isoformat(), end=slot.end.isoformat())
-    result = bulk_add_people(event, ids, params)
+    # Pressing it again must not report everyone as "has a clash" with the shift they were just
+    # given: people already on this event at these times are listed as already added.
+    from routes.events import _shift_window
+    from models import User
+    start, end = _shift_window(params, event)
+    already = set() if params.get('force') else ap.on_event_ids(event, start, end)
+    names = {u.id: u.shown_name for u in User.query.filter(User.id.in_(list(already) or [0]))}
+    skipped = [{'user_id': i, 'name': names.get(i, '?'), 'clash': False, 'already': True,
+                'reason': 'Already added to this event'} for i in ids if i in already]
+    ids = [i for i in ids if i not in already]
+    result = bulk_add_people(event, ids, params) if ids else {'added': 0, 'skipped': []}
+    result['skipped'] = skipped + result['skipped']
     return jsonify({'success': True, 'event_id': event.id, **result})
 
 

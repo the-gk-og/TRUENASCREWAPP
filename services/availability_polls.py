@@ -99,6 +99,37 @@ def polls_to_answer(user_id) -> list:
     return out
 
 
+def on_event_ids(event, start, end) -> set:
+    """People with a shift on ``event`` (not declined) that overlaps start-end."""
+    from models import Shift, ShiftAssignment
+    if not event:
+        return set()
+    rows = (db.session.query(ShiftAssignment.user_id).join(Shift)
+            .filter(Shift.event_id == event.id, ShiftAssignment.status != 'rejected',
+                    Shift.shift_date < end, Shift.shift_end_date > start).all())
+    return {r[0] for r in rows}
+
+
+def slot_window(slot, event=None):
+    """The times a slot's people would be added for: the slot's own, or the event's for an all-day slot."""
+    if not slot.all_day and slot.end:
+        return slot.start, slot.end
+    event = event or slot.event or (slot.poll.event if getattr(slot, 'poll', None) else None)
+    if event:
+        return event.event_date, event.event_end_date or event.event_date
+    return slot.start, slot.end or slot.start
+
+
+def added_ids(poll) -> dict:
+    """{slot_id: user ids already on a shift for that slot's event at that time}, for slots
+    linked to an event (directly or through the poll)."""
+    out = {}
+    for s in poll.slots:
+        event = s.event or getattr(poll, 'event', None)
+        out[s.id] = on_event_ids(event, *slot_window(s, event)) if event else set()
+    return out
+
+
 def grid(poll) -> dict:
     """People by slot. rows: [{user, cells: {slot_id: response|None}, answered, asked}]."""
     responses = (AvailabilityPollResponse.query
@@ -125,7 +156,12 @@ def grid(poll) -> dict:
                 t[r.answer] = t.get(r.answer, 0) + 1
         t['waiting'] = sum(1 for row in rows if row['asked'] and row['cells'][s.id] is None)
         totals[s.id] = t
-    return {'rows': rows, 'totals': totals}
+    added = added_ids(poll)
+    for s in poll.slots:
+        yes = {row['user'].id for row in rows if row['cells'][s.id] and row['cells'][s.id].answer == 'yes'}
+        totals[s.id]['added'] = len(yes & added[s.id])
+        totals[s.id]['all_added'] = bool(yes) and yes <= added[s.id]
+    return {'rows': rows, 'totals': totals, 'added': added}
 
 
 def grid_json(poll) -> dict:

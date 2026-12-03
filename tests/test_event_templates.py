@@ -159,4 +159,4 @@ def test_duplicate_still_copies_schedule_times_and_running_order(app, admin):
     new = admin.post(f'/events/{eid}/duplicate', json={'event_date': '2026-11-17T18:00'}).get_json()['id']
     assert EventTime.query.filter_by(event_id=new).one().start_time == datetime(2026, 11, 17, 14, 0)
     assert [a.title for a, _ in running_order.tree(new)] == ['Year 7 choir']
-    assert not Shift.query.filter_by(event_id=new).all()
+    assert all(s.is_open and not s.assignments for s in Shift.query.filter_by(event_id=new))   # roles, no people
