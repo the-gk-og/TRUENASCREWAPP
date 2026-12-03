@@ -51,6 +51,38 @@ def countdown_text(start, now):
     return f'in {d} day{"" if d == 1 else "s"}' + (f' {h} h' if h else '')
 
 
+def shift_name(shift) -> str:
+    """What a shift is called on cards and in calendars: its own name ("Bump-in crew"),
+    falling back to the role, then "Shift"."""
+    return (shift.title or '').strip() or (shift.role or '').strip() or 'Shift'
+
+
+def looks_like_address(place: str) -> bool:
+    """"12 Smith St, Newtown" can go to a map; "Main Hall" (a room) would find somewhere random."""
+    return bool(place) and (',' in place or any(ch.isdigit() for ch in place))
+
+
+def event_rows(events, now):
+    """One dashboard row per event (not one per labeled time): its next start, and its
+    labeled times ("Bump-in 2:00 PM · Show 6:30 PM") as a line underneath."""
+    out = []
+    for row in upcoming_time_rows(events, now):
+        e = row['event']
+        mine = next((r for r in out if r['event'] is e), None)
+        label = row['time'].label if row['time'] else None
+        if mine is None:
+            mine = {'event': e, 'start': row['start'], 'end': row['end'],
+                    'timed': row['time'] is not None, 'times': []}
+            out.append(mine)
+        if label:
+            mine['times'].append({'label': label, 'start': row['start'], 'end': row['end']})
+    for r in out:
+        # The event's own time is usually the same as one of its labeled times: show it once
+        r['start'] = min([r['start']] + [t['start'] for t in r['times']])
+    out.sort(key=lambda r: r['start'])
+    return out
+
+
 @crew_bp.route('/dashboard')
 @login_required
 @crew_required
@@ -60,7 +92,7 @@ def dashboard():
     still_running = db.session.query(EventTime.event_id).filter(EventTime.end_time >= now)
     upcoming_events = Event.query.filter(
         or_(Event.event_date >= now, Event.id.in_(still_running))).order_by(Event.event_date).limit(10).all()
-    upcoming_rows = upcoming_time_rows(upcoming_events, now)[:10]
+    upcoming_rows = event_rows(upcoming_events, now)[:10]
 
     my_upcoming_events = []
     for event in upcoming_events:
@@ -95,6 +127,16 @@ def dashboard():
     next_shift_location = ((next_shift.shift.location or next_shift.shift.event.location or '').strip()
                            if next_shift else '')
 
+    # Things waiting on you: shifts to reply to, and other people's shifts you could take
+    from services import shift_swaps
+    pending_shifts = (ShiftAssignment.query.join(Shift, ShiftAssignment.shift_id == Shift.id)
+                      .filter(ShiftAssignment.user_id == current_user.id,
+                              ShiftAssignment.status == 'pending', Shift.shift_end_date >= now)
+                      .order_by(Shift.shift_date).all())
+    shift_swaps.expire_started(now)
+    swap_offers = shift_swaps.open_offers_for(current_user, now)
+    swaps_to_approve = shift_swaps.awaiting_approval() if shift_swaps.is_shift_admin(current_user) else []
+
     return render_template(
         '/crew/dashboard.html',
         maint_alerts=maint_alerts,
@@ -111,6 +153,11 @@ def dashboard():
         events_this_week=events_this_week,
         next_shift=next_shift,
         next_shift_location=next_shift_location,
+        next_shift_directions=looks_like_address(next_shift_location),
+        pending_shifts=pending_shifts,
+        swap_offers=swap_offers,
+        swaps_to_approve=swaps_to_approve,
+        shift_name=shift_name,
         next_shift_countdown=countdown_text(next_shift.shift.shift_date, now) if next_shift else '',
         now=now,
     )
@@ -319,7 +366,8 @@ def my_schedule():
         items.append({
             'kind': 'shift', 'assignment': a, 'shift': shift, 'event': event,
             'start': shift.shift_date, 'end': shift.shift_end_date,
-            'role': shift.role or '', 'status': a.status,
+            'name': shift_name(shift),
+            'role': shift.role if (shift.role or '') != shift_name(shift) else '', 'status': a.status,
             'when': fmt_range(shift.shift_date, shift.shift_end_date),
             'location': shift.location or event.location or '',
         })
@@ -331,7 +379,7 @@ def my_schedule():
             continue
         items.append({
             'kind': 'crew', 'assignment': None, 'shift': None, 'event': event,
-            'start': event.event_date, 'end': event_end(event),
+            'start': event.event_date, 'end': event_end(event), 'name': '',
             'role': ca.role or '', 'status': 'crew',
             'when': fmt_range(event.event_date, event_end(event), bool(event.all_day)),
             'location': event.location or '',
@@ -348,7 +396,15 @@ def my_schedule():
     shift_swaps.expire_started(now)
     for i in upcoming:
         i['swap'] = shift_swaps.active_swap_for(i['assignment']) if i['assignment'] else None
+        # Training this shift needs that you aren't signed off on: warned before you accept
+        i['missing'] = ([m['name'] for m in shift_swaps.missing_skills_for(current_user, i['shift'])]
+                        if i['kind'] == 'shift' and i['status'] != 'rejected' else [])
+    me = current_user.id
     swap_view = lambda s: {**shift_swaps.serialize(s),
+                           'name': shift_name(s.assignment.shift),
+                           'offered_by': 'you' if s.offered_by_id == me else shift_swaps.serialize(s)['offered_by'],
+                           'claimed_by': ('you' if s.claimed_by_id == me else s.claimed_by.shown_name)
+                           if s.claimed_by else None,
                            'when': fmt_range(s.assignment.shift.shift_date, s.assignment.shift.shift_end_date)}
     my_claims = ShiftSwap.query.filter_by(status='claimed', claimed_by_id=current_user.id).all()
     return render_template('/crew/my_schedule.html', upcoming=upcoming, past=past,

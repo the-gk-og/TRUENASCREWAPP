@@ -82,7 +82,13 @@ def _person_page(user):
                .order_by(SkillSignoff.signed_at.desc(), SkillSignoff.id.desc()).all())
     signable = [s.id for s in Skill.query.filter_by(is_active=True).all()
                 if user.id != current_user.id and ts.can_sign_off(current_user, s)]
-    return render_template('crew/training.html', person=user, rows=ts.user_skills(user),
+    # "What now?": who can sign each skill off (its assessors, then the admins)
+    admins = sorted((u.shown_name for u in User.query.filter_by(is_admin=True).all()), key=str.lower)
+    who_signs = {}
+    for sk in Skill.query.filter_by(is_active=True).all():
+        names = sorted((a.user.shown_name for a in sk.assessors if a.user and a.user.id != user.id), key=str.lower)
+        who_signs[sk.id] = {'assessors': names, 'admins': [n for n in admins if n not in names and n != user.shown_name]}
+    return render_template('crew/training.html', person=user, rows=ts.user_skills(user), who_signs=who_signs,
                            history=history, signable=signable,
                            expiring=ts.expiring_signoffs(user_id=user.id),
                            is_me=user.id == current_user.id,

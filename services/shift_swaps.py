@@ -140,7 +140,7 @@ def serialize(swap: ShiftSwap) -> dict:
     return {
         'id': swap.id, 'status': swap.status, 'assignment_id': a.id, 'shift_id': shift.id,
         'event_id': ev.id if ev else None, 'event_title': ev.title if ev else '',
-        'role': shift.role or '', 'start': shift.shift_date.isoformat(timespec='minutes'),
+        'role': shift.role or '', 'title': shift.title or '', 'start': shift.shift_date.isoformat(timespec='minutes'),
         'end': shift.shift_end_date.isoformat(timespec='minutes'),
         'offered_by': swap.offered_by.shown_name if swap.offered_by else '?',
         'offered_by_id': swap.offered_by_id,

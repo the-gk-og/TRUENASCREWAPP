@@ -2,15 +2,15 @@
 {% block title %}My Schedule - ShowWise{% endblock %}
 
 {% macro card(i) %}
-  <div class="sw-sched st-{{ i.status }}">
+  {% set label = (i.name ~ ' · ' if i.name else '') ~ i.event.title ~ ', ' ~ i.start.strftime('%a %d %b') %}
+  <div class="sw-sched st-{{ i.status }}"{% if i.assignment %} id="a{{ i.assignment.id }}"{% endif %}>
     <div class="main">
-      <div class="title"><a href="{{ url_for('events.event_detail', id=i.event.id) }}" style="color:inherit;text-decoration:none">{{ i.event.title }}</a>
+      <div class="title">{% if i.name %}<span>{{ i.name }}</span> · {% endif %}<a href="{{ url_for('events.event_detail', id=i.event.id) }}" style="color:inherit">{{ i.event.title }}</a>
         {% if i.role %}<span class="sw-chip plain" style="margin-left:.4rem">{{ i.role }}</span>{% endif %}</div>
       <div class="when"><i class="fas fa-clock"></i> {{ i.when }}</div>
       {% if i.location %}<div class="when"><i class="fas fa-map-marker-alt"></i> {{ i.location }}</div>{% endif %}
       {% if i.assignment and i.assignment.notes %}<div class="md-content" style="font-size:.88rem;margin-top:.3rem">{{ i.assignment.notes|md }}</div>{% endif %}
-    </div>
-    <div class="sw-shift-btns">
+      <div class="ms-chips">
       {% if i.kind == 'shift' %}
         {% if i.status == 'pending' %}<span class="sw-chip warn">Awaiting your response</span>
         {% elif i.status in ('accepted','confirmed') %}<span class="sw-chip ok">Confirmed</span>
@@ -18,18 +18,24 @@
         {% if i.swap %}
           {% if i.swap.status == 'claimed' %}<span class="sw-chip warn">Swap: {{ i.swap.claimed_by.shown_name }} claimed it · awaiting approval</span>
           {% else %}<span class="sw-chip">Offered for swap</span>{% endif %}
-          <button class="btn btn-ghost btn-sm" onclick="SWAP.act({{ i.swap.id }}, 'cancel', 'Swap cancelled')">Cancel swap</button>
-        {% elif i.start > now and i.status != 'rejected' %}
-          <button class="btn btn-secondary btn-sm" onclick="SWAP.offer({{ i.assignment.id }})"><i class="fas fa-right-left"></i>Offer swap</button>
         {% endif %}
-        {% if i.end >= now %}
-          {% if i.status != 'accepted' and i.status != 'confirmed' %}<button class="btn btn-success btn-sm" onclick="SW.respondShift({{ i.assignment.id }}, 'accepted')">Accept</button>{% endif %}
-          {% if i.status != 'rejected' %}<button class="btn btn-ghost btn-sm" onclick="SW.respondShift({{ i.assignment.id }}, 'rejected')">Can't make it</button>{% endif %}
-        {% endif %}
+        {% if i.missing and i.end >= now %}<a class="sw-chip bad" href="{{ url_for('training.my_training') }}" title="You're not signed off on this yet"><i class="fas fa-graduation-cap"></i> Needs training: {{ i.missing|join(', ') }}</a>{% endif %}
       {% else %}
         <span class="sw-chip">On crew · shift times TBC</span>
       {% endif %}
+      </div>
     </div>
+    {% if i.kind == 'shift' and i.end >= now %}
+    <div class="sw-shift-btns">
+      {% if i.status != 'accepted' and i.status != 'confirmed' %}<button class="btn btn-success btn-sm" data-accept="{{ i.assignment.id }}" data-missing="{{ i.missing|join(', ') }}" data-label="{{ label }}">Accept</button>{% endif %}
+      {% if i.status != 'rejected' %}<button class="btn btn-ghost btn-sm" data-decline="{{ i.assignment.id }}" data-label="{{ label }}" data-swap="{{ 1 if (not i.swap and i.start > now) else 0 }}">Can't make it</button>{% endif %}
+      {% if i.swap %}
+        <button class="btn btn-ghost btn-sm" onclick="SWAP.act({{ i.swap.id }}, 'cancel', 'Swap cancelled')">Cancel swap</button>
+      {% elif i.start > now and i.status != 'rejected' %}
+        <button class="btn btn-secondary btn-sm" onclick="SWAP.offer({{ i.assignment.id }})"><i class="fas fa-right-left"></i>Offer swap</button>
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
 {% endmacro %}
 
@@ -43,9 +49,17 @@
 {% endmacro %}
 
 {% block content %}
+<style>
+  /* Status on its own line under the details; the buttons (Accept first) share one row */
+  .sw-sched .ms-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
+  .sw-sched .ms-chips a.sw-chip { text-decoration: none; }
+  .sw-sched .title a { text-decoration: none; }
+  .sw-sched .sw-shift-btns { flex-wrap: wrap; }
+  .ms-head-links .btn { min-height: 40px; }
+</style>
 <div class="sw-page-head">
   <div><h1>My schedule</h1><div class="page-subtitle">Your shifts and the events you're on</div></div>
-  <div class="sw-actions-bar">
+  <div class="sw-actions-bar ms-head-links">
     <a class="btn btn-secondary" href="{{ url_for('calendar.calendar') }}"><i class="fas fa-calendar"></i>Calendar</a>
     <a class="btn btn-secondary" href="{{ url_for('events.events_list') }}"><i class="fas fa-ticket-alt"></i>All events</a>
   </div>
@@ -58,8 +72,8 @@
 {% macro swap_card(s, buttons) %}
   <div class="sw-sched st-pending">
     <div class="main">
-      <div class="title"><a href="{{ url_for('events.event_detail', id=s.event_id) }}" style="color:inherit;text-decoration:none">{{ s.event_title }}</a>
-        {% if s.role %}<span class="sw-chip plain" style="margin-left:.4rem">{{ s.role }}</span>{% endif %}</div>
+      <div class="title">{% if s.name %}<span>{{ s.name }}</span> · {% endif %}<a href="{{ url_for('events.event_detail', id=s.event_id) }}" style="color:inherit">{{ s.event_title }}</a>
+        {% if s.role and s.role != s.name %}<span class="sw-chip plain" style="margin-left:.4rem">{{ s.role }}</span>{% endif %}</div>
       <div class="when"><i class="fas fa-clock"></i> {{ s.when }}</div>
       <div class="when"><i class="fas fa-user"></i> Offered by {{ s.offered_by }}{% if s.claimed_by %} · claimed by {{ s.claimed_by }}{% endif %}</div>
       {% if s.note %}<div class="when"><i class="fas fa-comment"></i> {{ s.note }}</div>{% endif %}
@@ -68,6 +82,7 @@
   </div>
 {% endmacro %}
 
+<div id="swaps"></div>
 {% if swap_approvals %}
 <h3 style="margin:1rem 0 .5rem"><i class="fas fa-right-left"></i> Swaps to approve ({{ swap_approvals|length }})</h3>
 {% for s in swap_approvals %}{% set b %}
@@ -110,6 +125,34 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   document.querySelectorAll('[data-tab]').forEach(x => { x.className = 'btn btn-sm ' + (x === b ? 'btn-primary' : 'btn-ghost'); });
   document.getElementById('tab-up').hidden = b.dataset.tab !== 'up';
   document.getElementById('tab-past').hidden = b.dataset.tab !== 'past';
+});
+
+// Accept warns first when the shift needs training you aren't signed off on, and
+// "Can't make it" says which shift it is and points to Offer swap.
+const SHIFT = {
+  async accept(b) {
+    const missing = b.dataset.missing;
+    if (missing && !(await SW.confirm(
+      `${b.dataset.label} needs ${missing}, and you're not signed off on that yet. ` +
+      'Accept only if your stage manager knows and someone trained will be with you. ' +
+      'Ask an assessor to sign you off: see My training.',
+      { title: 'Not trained for this shift', okText: 'Accept anyway' }))) return;
+    if (await SW.run(() => SW.api('POST', `/shifts/assignment/${b.dataset.accept}/respond`, { status: 'accepted' }),
+                     'Shift accepted')) SW.reloadSoon();
+  },
+  async decline(b) {
+    const id = b.dataset.decline, canSwap = b.dataset.swap === '1';
+    const fields = [{ type: 'info', text: `${b.dataset.label}. The admins will be emailed so they can find cover.` }];
+    if (canSwap) fields.push({ type: 'info', text: 'Would someone else take it? Offer swap instead: it stays yours until a swap is approved.' });
+    fields.push({ name: 'reason', label: 'Reason (optional)', type: 'textarea', rows: 2, maxLength: 500, placeholder: 'e.g. exam that day' });
+    const r = await SW.form({ title: "Can't make this shift?", fields, submitText: 'Decline shift', danger: true,
+      onSubmit: (v) => SW.api('POST', `/shifts/assignment/${id}/respond`, { status: 'rejected', reason: v.reason }) });
+    if (r) { SW.toast('Shift declined'); SW.reloadSoon(); }
+  },
+};
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-accept]'), d = e.target.closest('[data-decline]');
+  if (a) SHIFT.accept(a); else if (d) SHIFT.decline(d);
 });
 
 const SWAP = {

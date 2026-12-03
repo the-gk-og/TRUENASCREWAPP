@@ -16,7 +16,18 @@ KINDS = {
     'shift_declined': ('Declined shifts', 'When someone turns down a shift you look after'),
     'event_assigned': ('Added to an event', "When you're added to an event's crew"),
     'availability_poll': ('Availability polls', "When you're asked which dates you can do"),
+    'shift_swap': ('Shift swaps', 'When a shift is offered to you, or a swap you offered or took is claimed, approved or turned down'),
 }
+# Only for people who look after shifts (admins, or anyone chosen under Admin Console →
+# Notifications); everyone else isn't shown these in Settings.
+LOOK_AFTER_KINDS = {'shift_declined'}
+
+
+def looks_after_shifts(user) -> bool:
+    if user.is_admin:
+        return True
+    from services.settings_service import get_setting
+    return user.id in {int(x) for x in (get_setting('notify.shift_declined.user_ids') or []) if str(x).isdigit()}
 _keys = None
 
 

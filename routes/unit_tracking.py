@@ -990,11 +990,80 @@ def running_order_hits(words, limit=8):
     return hits
 
 
+def _consumable_hits(words, like_any, match, limit=6):
+    """Tape, batteries, gels: stock counted by quantity."""
+    from flask import url_for
+    from models import Consumable
+    rows = [c for c in Consumable.query.filter(like_any(
+        Consumable.name, Consumable.category, Consumable.location)).limit(200)
+            if match(c.name, c.category, c.location)]
+    rows.sort(key=lambda c: (not (c.name or '').lower().startswith(words[0]), (c.name or '').lower()))
+    return [{'title': c.name,
+             'meta': ' · '.join(x for x in (f'{c.quantity} {c.unit or ""}'.strip() + ' in stock'
+                                            + (' (low)' if c.is_low else ''), c.location) if x),
+             'url': url_for('consumables.consumable_detail', cid=c.id)} for c in rows[:limit]]
+
+
+def _people_hits(words, match, limit=6):
+    """Crew by name or username. Opens their training page if you can see it, otherwise
+    the next event they're on (its Team tab), so you can see what they're doing."""
+    from flask import url_for
+    from flask_login import current_user
+    from models import User, Shift, ShiftAssignment, CrewAssignment
+    from services import training_service as ts
+    people = [u for u in User.query.filter(db.or_(
+        db.func.lower(User.username).contains(words[0]),
+        db.func.lower(db.func.coalesce(User.display_name, '')).contains(words[0]))).limit(100)
+              if match(u.username, u.display_name) and (u.is_admin or not u.is_cast)]
+    people.sort(key=lambda u: u.shown_name.lower())
+    assessor = ts.is_assessor(current_user)
+    now = datetime.now()
+    hits = []
+    for u in people:
+        nxt = (Event.query.join(Shift, Shift.event_id == Event.id)
+               .join(ShiftAssignment, ShiftAssignment.shift_id == Shift.id)
+               .filter(ShiftAssignment.user_id == u.id, ShiftAssignment.status != 'rejected',
+                       Shift.shift_end_date >= now)
+               .order_by(Shift.shift_date).first())
+        if not nxt:
+            nxt = (Event.query.join(CrewAssignment, CrewAssignment.event_id == Event.id)
+                   .filter(db.func.lower(CrewAssignment.crew_member) == u.username.lower(),
+                           Event.event_date >= now)
+                   .order_by(Event.event_date).first())
+        you = u.id == current_user.id
+        title = u.shown_name + (' (you)' if you else '')
+        meta = [u.username] if u.shown_name != u.username else []
+        if nxt:
+            meta.append(f"Next on {nxt.title}, {nxt.event_date.strftime('%a %d %b')}")
+        if you or assessor:
+            url = url_for('training.person_training', user_id=u.id) if not you else url_for('crew.my_schedule')
+        elif nxt:
+            url = url_for('events.event_detail', id=nxt.id) + '#team'
+        else:
+            continue                 # nothing of theirs a crew member can open
+        if not nxt and not you:
+            meta.append('Not on any upcoming events')
+        hits.append({'title': title, 'meta': ' · '.join(meta), 'url': url})
+        if len(hits) >= limit:
+            break
+    return hits
+
+
+def _help_hits(words, match, limit=4):
+    """Help pages whose title, summary or keywords match ("swap", "offline", "gaffer")."""
+    from flask import url_for
+    from routes.help import TOPICS
+    hits = [t for t in TOPICS if match(t.title, t.summary, t.keywords)]
+    return [{'title': t.title, 'meta': t.summary, 'url': url_for('help.topic', slug=t.slug)}
+            for t in hits[:limit]]
+
+
 @unit_tracking_bp.route('/api/search')
 @login_required
 @crew_required
 def global_search():
-    """Equipment types, individual items and events matching ?q= (every word must match)."""
+    """Equipment, items, events, acts, consumables, people and help pages matching ?q=
+    (every word must match)."""
     from flask import url_for
     q = (request.args.get('q') or '').strip().lower()
     resp_empty = jsonify({'groups': []})
@@ -1043,6 +1112,12 @@ def global_search():
     acts = running_order_hits(words)
     if acts:
         groups.append({'label': 'Running order', 'hits': acts})
+
+    for label, hits in (('Consumables', _consumable_hits(words, like_any, match)),
+                        ('People', _people_hits(words, match)),
+                        ('Help', _help_hits(words, match))):
+        if hits:
+            groups.append({'label': label, 'hits': hits})
     resp = jsonify({'groups': groups})
     resp.headers['Cache-Control'] = 'no-store'
     return resp

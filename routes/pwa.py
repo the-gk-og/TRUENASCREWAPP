@@ -76,8 +76,11 @@ def push_preferences():
         off = {k for k in off if on.get(k) is not True} | {k for k, v in on.items() if v is False}
         push_service.set_disabled_kinds(current_user.id, off)
     off = push_service.disabled_kinds(current_user.id)
-    return jsonify({'kinds': [{'key': k, 'label': label, 'hint': hint, 'on': k not in off}
-                              for k, (label, hint) in push_service.KINDS.items()],
+    looks_after = push_service.looks_after_shifts(current_user)
+    return jsonify({'kinds': [{'key': k, 'label': label, 'hint': hint, 'on': k not in off,
+                               'group': 'look_after' if k in push_service.LOOK_AFTER_KINDS else 'mine'}
+                              for k, (label, hint) in push_service.KINDS.items()
+                              if looks_after or k not in push_service.LOOK_AFTER_KINDS],
                     'devices': PushSubscription.query.filter_by(user_id=current_user.id).count()})
 
 

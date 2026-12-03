@@ -4,6 +4,17 @@
 {% block content %}
 {% include "crew/_training_style.html" %}
 {% set labels = {'valid': 'Signed off', 'expiring': 'Expiring soon', 'expired': 'Expired', 'none': 'Not signed off'} %}
+{% macro who(skill_id) %}{% set w = who_signs.get(skill_id, {'assessors': [], 'admins': []}) %}
+  {%- if w.assessors %}{{ w.assessors[:3]|join(', ') }}{% if w.assessors|length > 3 %} and others{% endif %}{% if w.admins %}, or an admin{% endif %}
+  {%- elif w.admins %}an admin ({{ w.admins[:2]|join(', ') }}{% if w.admins|length > 2 %} or another admin{% endif %})
+  {%- else %}an admin{% endif %}{% endmacro %}
+<style>
+  .tr-next { margin-top: .35rem; font-size: .85rem; color: var(--text-primary); }
+  .tr-next i { color: var(--primary); margin-right: .25rem; }
+  .tr-how { display: grid; gap: .35rem; margin: 0; padding-left: 1.1rem; font-size: .92rem; }
+  .tr-how-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .6rem; }
+  .tr-how-links a { display: inline-flex; align-items: center; gap: .35rem; min-height: 40px; font-weight: 600; text-decoration: none; color: var(--primary); }
+</style>
 <div class="sw-head">
     <div>
         {% if not is_me %}<a class="sw-crumb" href="{{ url_for('training.matrix') }}"><i class="fas fa-arrow-left"></i> Training matrix</a>{% endif %}
@@ -26,6 +37,7 @@
                 <div class="meta">{% if e.days < 0 %}Expired {{ -e.days }} day{{ '' if e.days == -1 else 's' }} ago{% elif e.days == 0 %}Expires today{% else %}Expires in {{ e.days }} day{{ '' if e.days == 1 else 's' }}{% endif %} ({{ e.signoff.expires_at.strftime('%d %b %Y') }})</div></div>
             <span class="tr-state {{ e.state }}">{{ labels[e.state] }}</span>
         </div>
+        {% if is_me %}<div class="tr-next" style="padding:0 .9rem .6rem"><i class="fas fa-arrow-right"></i> To renew it, ask {{ who(e.signoff.skill.id) }} to watch you do it again and sign you off.</div>{% endif %}
     {% endfor %}
     </div>
 </section>
@@ -47,6 +59,12 @@
                         {{ r.skill.description or 'Not signed off yet.' }}
                     {% endif %}
                 </div>
+                {% if is_me and r.state in ('none', 'expired', 'expiring') %}
+                <div class="tr-next"><i class="fas fa-arrow-right"></i>
+                    {% if r.state == 'none' %}Want to do this? Ask {{ who(r.skill.id) }} to show you, then sign you off.
+                    {% else %}Ask {{ who(r.skill.id) }} to renew it{% if r.state == 'expired' %}: until then you can't be put on shifts that need it{% endif %}.{% endif %}
+                </div>
+                {% endif %}
             </div>
             <span class="tr-state {{ r.state }}">{{ labels[r.state] }}</span>
             {% if r.skill.id in signable %}
@@ -61,6 +79,22 @@
     <div class="tr-empty">No skills have been set up yet.{% if current_user.is_admin %} <a href="{{ url_for('training.manage') }}">Add some</a>.{% endif %}</div>
     {% endif %}
 </section>
+
+{% if is_me %}
+<section class="card">
+    <div class="sw-section-head"><h2>How sign-offs work</h2></div>
+    <ol class="tr-how">
+        <li>Some jobs (like flying scenery or running the sound desk) need you to be trained first.</li>
+        <li>An assessor or admin shows you how, watches you do it, then signs you off here.</li>
+        <li>Some sign-offs run out after a while and need renewing. You'll see it on your dashboard first.</li>
+        <li>A shift that needs a skill you don't have shows <em>Needs training</em> on My schedule.</li>
+    </ol>
+    <div class="tr-how-links">
+        <a href="{{ url_for('help.topic', slug='training') }}"><i class="fas fa-circle-question"></i> Help: training sign-offs</a>
+        <a href="{{ url_for('help.topic', slug='glossary') }}"><i class="fas fa-book-open"></i> Words we use (glossary)</a>
+    </div>
+</section>
+{% endif %}
 
 {% if history %}
 <section class="card">

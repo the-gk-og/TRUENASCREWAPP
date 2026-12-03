@@ -53,6 +53,8 @@
         line-height: 1.25;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
+    .dash-waiting .dash-task-title { white-space: normal; overflow-wrap: anywhere; }
+    .dash-name-nudge { display: inline-flex; align-items: center; min-height: 32px; font-size: .82rem; font-weight: 600; color: var(--primary); text-decoration: none; }
     .dash-date { margin: 0.15rem 0 0; font-size: 0.85rem; color: var(--text-secondary); }
 
     /* ---------- Next shift ---------- */
@@ -339,6 +341,9 @@
         <div class="dash-head-text">
             <h1>Hi, {{ current_user.shown_name }} </h1>
             <p class="dash-date" id="currentDate">{{ now.strftime('%A, %d %B %Y') }}</p>
+            {% if not (current_user.display_name or '').strip() %}
+            <a class="dash-name-nudge" href="{{ url_for('profile.settings_page') }}">Add your name, so people see it instead of “{{ current_user.username }}”</a>
+            {% endif %}
         </div>
     </header>
 
@@ -372,16 +377,66 @@
             <span class="dash-countdown" data-start="{{ sh.shift_date.isoformat() }}" data-end="{{ sh.shift_end_date.isoformat() }}">{{ next_shift_countdown }}</span>
         </div>
         <ul class="dash-meta">
-            <li><i class="fas fa-user-tag"></i> {{ sh.role or sh.title or 'Crew' }}</li>
+            <li><i class="fas fa-user-tag"></i> {{ shift_name(sh) }}{% if sh.role and sh.role != shift_name(sh) %} · {{ sh.role }}{% endif %}</li>
             <li><i class="far fa-clock"></i> Call {{ sh.shift_date.strftime('%a %d %b, %I:%M %p').replace(', 0', ', ') }}{% if sh.shift_end_date %} – {{ sh.shift_end_date.strftime('%I:%M %p').lstrip('0') }}{% endif %}</li>
             {% if next_shift_location %}<li><i class="fas fa-map-marker-alt"></i> {{ next_shift_location }}</li>{% endif %}
         </ul>
         <div class="dash-btns">
             <a class="dash-btn" href="{{ url_for('events.event_detail', id=sh.event_id) }}">View event <i class="fas fa-arrow-right"></i></a>
-            {% if next_shift_location %}
+            {% if next_shift_directions %}
             <a class="dash-btn ghost" href="https://www.google.com/maps/search/?api=1&amp;query={{ next_shift_location|urlencode }}" target="_blank" rel="noopener noreferrer"><i class="fas fa-diamond-turn-right"></i> Directions</a>
             {% endif %}
         </div>
+    </section>
+    {% endif %}
+
+    <!-- Waiting on you: shifts to reply to, swaps you could take (and, for admins, approve) -->
+    {% if pending_shifts or swap_offers or swaps_to_approve %}
+    <section class="dash-next dash-waiting" aria-label="Waiting for you">
+        <div class="dash-eyebrow">Waiting for you</div>
+        <ul class="dash-list" style="margin-top:.5rem">
+            {% for a in pending_shifts[:3] %}
+            <li>
+                <a class="dash-task" href="{{ url_for('crew.my_schedule') }}#a{{ a.id }}">
+                    <span class="dash-dot medium"></span>
+                    <span class="dash-task-main">
+                        <div class="dash-task-title">{{ shift_name(a.shift) }} · {{ a.shift.event.title }}</div>
+                        <div class="dash-task-due">{{ a.shift.shift_date.strftime('%a %d %b, %I:%M %p').replace(', 0', ', ') }} · reply: accept or can't make it</div>
+                    </span>
+                    <i class="fas fa-chevron-right dash-chevron"></i>
+                </a>
+            </li>
+            {% endfor %}
+            {% if pending_shifts|length > 3 %}
+            <li><a class="dash-task" href="{{ url_for('crew.my_schedule') }}"><span class="dash-task-main"><div class="dash-task-due">
+                + {{ pending_shifts|length - 3 }} more shift{{ '' if pending_shifts|length - 3 == 1 else 's' }} waiting for your reply</div></span>
+                <i class="fas fa-chevron-right dash-chevron"></i></a></li>
+            {% endif %}
+            {% if swap_offers %}
+            <li>
+                <a class="dash-task" href="{{ url_for('crew.my_schedule') }}#swaps">
+                    <i class="fas fa-hand-holding" style="color:var(--primary);width:10px;text-align:center"></i>
+                    <span class="dash-task-main">
+                        <div class="dash-task-title">{{ swap_offers|length }} shift{{ '' if swap_offers|length == 1 else 's' }} up for grabs</div>
+                        <div class="dash-task-due">{% set s0 = swap_offers[0].assignment.shift %}{{ shift_name(s0) }} · {{ s0.event.title }}, {{ s0.shift_date.strftime('%a %d %b') }}{% if swap_offers|length > 1 %} and more{% endif %}</div>
+                    </span>
+                    <i class="fas fa-chevron-right dash-chevron"></i>
+                </a>
+            </li>
+            {% endif %}
+            {% if swaps_to_approve %}
+            <li>
+                <a class="dash-task" href="{{ url_for('crew.my_schedule') }}#swaps">
+                    <i class="fas fa-right-left" style="color:var(--warning);width:10px;text-align:center"></i>
+                    <span class="dash-task-main">
+                        <div class="dash-task-title">{{ swaps_to_approve|length }} swap{{ '' if swaps_to_approve|length == 1 else 's' }} to approve</div>
+                        <div class="dash-task-due">Someone has claimed a shift another person offered</div>
+                    </span>
+                    <i class="fas fa-chevron-right dash-chevron"></i>
+                </a>
+            </li>
+            {% endif %}
+        </ul>
     </section>
     {% endif %}
     </div>
@@ -547,11 +602,12 @@
                         <span class="dash-datebox-day">{{ row.start.strftime('%d').lstrip('0') }}</span>
                     </div>
                     <div class="dash-event-main">
-                        <div class="dash-event-title">{{ row.title }}</div>
-                        <div class="dash-event-sub">
-                            <i class="far fa-clock"></i>{% if row.time %}{{ row.start.strftime('%a, %I:%M %p').replace(' 0', ' ') }} – {{ row.end.strftime('%I:%M %p').lstrip('0') }}{% elif event.all_day %}All day{% else %}{{ event.event_date.strftime('%a, %I:%M %p').replace(' 0', ' ') }}{% endif %}
-                            {% if event.location %} · <i class="fas fa-map-marker-alt"></i>{{ event.location }}{% endif %}
+                        <div class="dash-event-title">{{ event.title }}</div>
+                        <div class="dash-event-sub" style="white-space:normal">
+                            {% if row.times %}<i class="far fa-clock"></i>{{ row.start.strftime('%a') }} {% for t in row.times[:3] %}{{ t.label }} {{ t.start.strftime('%I:%M %p').lstrip('0') }}{% if not loop.last %} · {% endif %}{% endfor %}{% if row.times|length > 3 %} +{{ row.times|length - 3 }}{% endif %}
+                            {% else %}<i class="far fa-clock"></i>{% if event.all_day %}All day{% else %}{{ event.event_date.strftime('%a, %I:%M %p').replace(' 0', ' ') }}{% endif %}{% endif %}
                         </div>
+                        {% if event.location %}<div class="dash-event-sub"><i class="fas fa-map-marker-alt"></i>{{ event.location }}</div>{% endif %}
                         {% if is_mine %}<span class="dash-chip">You're on this</span>{% endif %}
                     </div>
                     <i class="fas fa-chevron-right dash-chevron"></i>
