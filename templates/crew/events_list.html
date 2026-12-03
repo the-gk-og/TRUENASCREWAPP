@@ -28,8 +28,8 @@
   <div class="ev-filters">
     <label class="sw-check"><input type="checkbox" id="hideRepeats"> Hide repeating events</label>
     <div class="sw-actions-bar">
-      <button class="btn btn-sm btn-primary" data-tab="upcoming">Upcoming</button>
-      <button class="btn btn-sm btn-ghost" data-tab="past">Past</button>
+      <button type="button" class="btn btn-sm btn-primary" data-tab="upcoming" aria-pressed="true">Upcoming</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-tab="past" aria-pressed="false">Past</button>
     </div>
   </div>
 </div>
@@ -89,7 +89,7 @@ document.getElementById('newEvent').onclick = async () => {
   if (r && r.id) location.href = '/events/' + r.id;
 };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-  document.querySelectorAll('[data-tab]').forEach(x => { x.className = 'btn btn-sm ' + (x === b ? 'btn-primary' : 'btn-ghost'); });
+  document.querySelectorAll('[data-tab]').forEach(x => { x.className = 'btn btn-sm ' + (x === b ? 'btn-primary' : 'btn-ghost'); x.setAttribute('aria-pressed', String(x === b)); });
   document.getElementById('tab-upcoming').hidden = b.dataset.tab !== 'upcoming';
   document.getElementById('tab-past').hidden = b.dataset.tab !== 'past';
   filter();

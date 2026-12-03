@@ -21,7 +21,7 @@
 .rs-corner { position:sticky; left:0; top:0; z-index:5; background:var(--bg-table-head); }
 
 .rs-person { position:sticky; left:0; z-index:2; background:var(--bg-card); display:flex; align-items:center; gap:.6rem; padding:.6rem .7rem; min-width:0; }
-.rs-avatar { flex:none; width:34px; height:34px; border-radius:50%; background:var(--primary); color:#fff; font-weight:700; font-size:.8rem;
+.rs-avatar { flex:none; width:34px; height:34px; border-radius:50%; background:var(--primary); color:var(--on-primary); font-weight:700; font-size:.8rem;
              display:flex; align-items:center; justify-content:center; overflow:hidden; }
 .rs-avatar img { width:100%; height:100%; object-fit:cover; }
 .rs-pname { min-width:0; }

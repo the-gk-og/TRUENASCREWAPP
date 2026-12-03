@@ -98,9 +98,9 @@
     if (!CFG.canManage) return '';
     const t = song ? 'song' : 'act';
     return `<div class="ro-btns">
-      <button class="btn btn-ghost btn-icon ro-go" data-ro="go" data-id="${r.id}" title="Start this ${t} now"><i class="fas fa-play"></i><span class="ro-go-label">Start</span></button>
+      <button class="btn btn-ghost btn-icon ro-go" data-ro="go" data-id="${r.id}" title="Start this ${t} now" aria-label="Start ${esc(r.title)} now"><i class="fas fa-play" aria-hidden="true"></i><span class="ro-go-label">Start</span></button>
       <span class="ro-tools">${TOOLS(song).map(([k, icon, label]) =>
-        `<button class="btn btn-ghost btn-icon" data-ro="${k}" data-id="${r.id}" title="${label}"><i class="fas ${icon}"></i></button>`).join('')}</span>
+        `<button class="btn btn-ghost btn-icon" data-ro="${k}" data-id="${r.id}" title="${label}" aria-label="${label.replace(/ \(.*\)$/, '')} ${esc(r.title)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`).join('')}</span>
       <button class="btn btn-ghost btn-icon ro-more" data-ro="more" data-id="${r.id}" title="More" aria-label="More for ${esc(r.title)}" aria-haspopup="menu"><i class="fas fa-ellipsis"></i></button></div>`;
   }
   const TOOLS = (song) => [['up', 'fa-arrow-up', 'Move up'], ['down', 'fa-arrow-down', 'Move down'], ['edit', 'fa-pen', 'Edit'],

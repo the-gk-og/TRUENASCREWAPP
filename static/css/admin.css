@@ -5,6 +5,7 @@
 .adm-tabs button:hover { color:var(--text-primary); }
 .adm-tabs button.on { color:var(--primary); border-bottom-color:var(--primary); }
 .adm-tabs .dot { display:inline-block; min-width:1.3rem; padding:0 .4rem; border-radius:999px; background:var(--danger); color:#fff; font-size:.72rem; line-height:1.3rem; margin-left:.4rem; text-align:center; }
+[data-theme="dark"] .adm-tabs .dot { background:#c54646; }
 .adm-pane[hidden] { display:none !important; }
 
 .adm-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1rem; margin-bottom:1.5rem; }
@@ -14,7 +15,7 @@
 .adm-stat .s { color:var(--text-muted); font-size:.8rem; margin-top:.2rem; }
 .adm-stat.warn { border-color:var(--warning); } .adm-stat.bad { border-color:var(--danger); }
 
-.adm-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:1.25rem; align-items:start; }
+.adm-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)); gap:1.25rem; align-items:start; }
 .adm-item { display:flex; justify-content:space-between; gap:.75rem; align-items:flex-start; padding:.7rem 0; border-bottom:1px solid var(--border); }
 .adm-item:last-child { border-bottom:none; }
 .adm-item .t { font-weight:600; color:var(--text-primary); } .adm-item .m { font-size:.85rem; color:var(--text-secondary); }
@@ -33,7 +34,7 @@
 .adm-empty { text-align:center; color:var(--text-muted); padding:2rem 1rem; }
 
 .adm-badge { display:inline-block; padding:.15rem .6rem; border-radius:999px; font-size:.78rem; font-weight:600; background:var(--bg-nav-hover); color:var(--text-secondary); }
-.adm-badge.admin { background:var(--primary); color:#fff; } .adm-badge.staff { background:#fef3c7; color:#78350f; }
+.adm-badge.admin { background:var(--primary); color:var(--on-primary); } .adm-badge.staff { background:#fef3c7; color:#78350f; }
 .adm-badge.cast { background:#fce7f3; color:#9f1239; } .adm-badge.ok { background:#d1fae5; color:#065f46; }
 .adm-badge.warn { background:#fef3c7; color:#92400e; } .adm-badge.bad { background:#fee2e2; color:#991b1b; }
 [data-theme="dark"] .adm-badge.staff,[data-theme="dark"] .adm-badge.warn { background:#3b2f0b; color:#fcd34d; }

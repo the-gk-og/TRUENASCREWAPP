@@ -107,8 +107,8 @@
 {% endif %}
 
 <div class="sw-actions-bar" style="margin-bottom:.5rem">
-  <button class="btn btn-sm btn-primary" data-tab="up">Upcoming ({{ upcoming|length }})</button>
-  <button class="btn btn-sm btn-ghost" data-tab="past">Past</button>
+  <button type="button" class="btn btn-sm btn-primary" data-tab="up" aria-pressed="true">Upcoming ({{ upcoming|length }})</button>
+  <button type="button" class="btn btn-sm btn-ghost" data-tab="past" aria-pressed="false">Past</button>
 </div>
 
 <div id="tab-up">
@@ -122,7 +122,7 @@
 {% block scripts %}
 <script>
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-  document.querySelectorAll('[data-tab]').forEach(x => { x.className = 'btn btn-sm ' + (x === b ? 'btn-primary' : 'btn-ghost'); });
+  document.querySelectorAll('[data-tab]').forEach(x => { x.className = 'btn btn-sm ' + (x === b ? 'btn-primary' : 'btn-ghost'); x.setAttribute('aria-pressed', String(x === b)); });
   document.getElementById('tab-up').hidden = b.dataset.tab !== 'up';
   document.getElementById('tab-past').hidden = b.dataset.tab !== 'past';
 });

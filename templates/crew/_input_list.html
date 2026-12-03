@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/input-list.css') }}">
 <section class="ev-pane" data-pane="inputs" hidden>
   <div class="card" id="ilRoot" data-event="{{ event.id }}" data-manage="{{ 'true' if can_manage else 'false' }}">
-    <div class="sw-card-head"><h3><i class="fas fa-microphone"></i> Input list (<span data-il-count>0</span>)</h3>
+    <div class="sw-card-head"><h2><i class="fas fa-microphone"></i> Input list (<span data-il-count>0</span>)</h2>
       <div class="sw-actions-bar">
         {% if can_manage %}
         <button class="btn btn-sm btn-primary" data-il="suggest" title="Read each act's performers and equipment and suggest channels"><i class="fas fa-wand-magic-sparkles"></i>Suggest from running order</button>
@@ -17,12 +17,12 @@
   </div>
 
   <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-list-ol"></i> Per act</h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-list-ol"></i> Per act</h2></div>
     <div id="ilActs"></div>
   </div>
 
   <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-microphone-lines"></i> Radio mics</h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-microphone-lines"></i> Radio mics</h2></div>
     <div id="ilRadio"></div>
   </div>
   <datalist id="ilKinds">{% for k in ['Dynamic (SM58)', 'Dynamic (SM57)', 'Beta 58', 'Condenser', 'Small condenser', 'Kick mic (dynamic)', 'DI', 'DI (stereo)', 'Radio handheld', 'Radio headset', 'Radio lapel', 'Boundary mic', 'Shotgun'] %}<option value="{{ k }}">{% endfor %}</datalist>

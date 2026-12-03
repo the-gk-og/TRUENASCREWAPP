@@ -13,7 +13,7 @@
 .stageplans-page .sp-actions { display:flex; flex-wrap:wrap; gap:.65rem; }
 .stageplans-page .sp-btn { display:inline-flex; align-items:center; justify-content:center; gap:.55rem; min-height:42px; border:1px solid var(--sp-line); border-radius: 8px; padding:.7rem 1rem; font:inherit; font-size:.9rem; font-weight:700; text-decoration:none; cursor:pointer; transition:transform .15s ease, box-shadow .15s ease, opacity .15s ease; }
 .stageplans-page .sp-btn:hover { box-shadow:0 5px 16px #0f172a12; }
-.stageplans-page .sp-btn-primary { color:#fff; background:var(--primary); border-color:var(--primary); }
+.stageplans-page .sp-btn-primary { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
 .stageplans-page .sp-btn-secondary { color:var(--sp-ink); background:var(--sp-panel); }
 .stageplans-page .sp-btn-danger { color:var(--danger); background:var(--sp-panel); border-color:var(--danger); }
 .stageplans-page .sp-toolbar { display:flex; align-items:end; justify-content:space-between; gap:1rem; flex-wrap:wrap; padding:1rem; border:1px solid var(--sp-line); border-radius: 8px; background:var(--sp-panel); margin-bottom:1.25rem; }
@@ -45,7 +45,7 @@
 .stageplans-page .sp-card-actions .sp-btn { min-width:0; min-height:38px; padding:.55rem .65rem; font-size:.82rem; }
 .stageplans-page .sp-empty { text-align:center; padding:3.5rem 1.25rem; border:1px dashed var(--sp-line); border-radius: 8px; background:var(--sp-panel); }
 .stageplans-page .sp-empty-icon { display:grid; place-items:center; width:64px; height:64px; margin:0 auto 1rem; border-radius: 8px; background:var(--primary-soft); color:var(--text-nav-active); font-size:1.6rem; }
-.stageplans-page .sp-empty h3 { margin:0 0 .45rem; font-size:1.2rem; }
+.stageplans-page .sp-empty h2 { margin:0 0 .45rem; font-size:1.2rem; }
 .stageplans-page .sp-empty p { max-width:440px; margin:0 auto 1.2rem; color:var(--sp-muted); line-height:1.55; }
 .stageplans-page .sp-empty-actions { display:flex; justify-content:center; gap:.65rem; flex-wrap:wrap; }
 .stageplans-page .sp-modal { display:none; position:fixed; inset:0; z-index:10000; overflow:auto; padding:5vh 1rem; background:#0f172a99; }
@@ -166,13 +166,13 @@
     </section>
     <div class="sp-empty sp-hidden" id="noSearchResults">
         <div class="sp-empty-icon"><i class="fas fa-magnifying-glass"></i></div>
-        <h3>No matching stage plans</h3>
+        <h2>No matching stage plans</h2>
         <p>Try a different title, filename or uploader name.</p>
     </div>
     {% else %}
     <section class="sp-empty">
         <div class="sp-empty-icon"><i class="fas fa-ruler-combined"></i></div>
-        <h3>No stage plans yet</h3>
+        <h2>No stage plans yet</h2>
         <p>Start with a drawing in the Stage Plan Designer, or upload an existing ground plan, lighting plot or PDF for your crew.</p>
         <div class="sp-empty-actions">
             <a href="{{ url_for('stage_designer.stage_designer') }}" class="sp-btn sp-btn-primary"><i class="fas fa-drafting-compass"></i> Open designer</a>

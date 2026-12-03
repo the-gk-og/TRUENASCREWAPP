@@ -58,20 +58,21 @@
     .ev-tabs button .n { display: inline-block; white-space: nowrap; }
   }
 </style>
-<nav class="ev-tabs" role="tablist" aria-label="Event sections">
+<div class="ev-tabs" role="tablist" aria-label="Event sections" id="evTabs">
   <button type="button" role="tab" data-tab="overview" aria-selected="true">Overview</button>
-  <button type="button" role="tab" data-tab="team" aria-selected="false">Team <span class="n">{{ team|length }}</span></button>
-  <button type="button" role="tab" data-tab="tasks" aria-selected="false">Tasks <span class="n" data-task-count>{{ tasks_done }}/{{ tasks|length }}</span></button>
-  <button type="button" role="tab" data-tab="schedule" aria-selected="false">Schedule <span class="n">{{ schedules|length }}</span></button>
-  <button type="button" role="tab" data-tab="run" aria-selected="false">Running order <span class="n">{{ run_order.count }}</span></button>
-  <button type="button" role="tab" data-tab="inputs" aria-selected="false">Inputs <span class="n" data-il-count>…</span></button>
-  <button type="button" role="tab" data-tab="notes" aria-selected="false">Notes <span class="n">{{ notes|length }}</span></button>
-</nav>
+  {# the counts read as bare numbers, so screen readers get a word after each one #}
+  <button type="button" role="tab" data-tab="team" aria-selected="false">Team <span class="n">{{ team|length }}</span><span class="sr-only"> people</span></button>
+  <button type="button" role="tab" data-tab="tasks" aria-selected="false">Tasks <span class="n" data-task-count>{{ tasks_done }}/{{ tasks|length }}</span><span class="sr-only"> done</span></button>
+  <button type="button" role="tab" data-tab="schedule" aria-selected="false">Schedule <span class="n">{{ schedules|length }}</span><span class="sr-only"> items</span></button>
+  <button type="button" role="tab" data-tab="run" aria-selected="false">Running order <span class="n">{{ run_order.count }}</span><span class="sr-only"> items</span></button>
+  <button type="button" role="tab" data-tab="inputs" aria-selected="false">Inputs <span class="n" data-il-count>…</span><span class="sr-only"> channels</span></button>
+  <button type="button" role="tab" data-tab="notes" aria-selected="false">Notes <span class="n">{{ notes|length }}</span><span class="sr-only"> notes</span></button>
+</div>
 
 <section class="ev-pane" data-pane="overview">
 {% if on_team %}
 <div class="card sw-mine">
-  <div class="sw-card-head"><h3><i class="fas fa-user-check"></i> Your shifts</h3></div>
+  <div class="sw-card-head"><h2><i class="fas fa-user-check"></i> Your shifts</h2></div>
   {% for x in my_shifts %}
     <div class="sw-shift st-{{ x.a.status }}">
       <div class="sw-shift-main">
@@ -103,7 +104,7 @@
 
 <div class="ev-overview">
   <div class="card">
-    <div class="sw-card-head"><h3>At a glance</h3></div>
+    <div class="sw-card-head"><h2>At a glance</h2></div>
     <div class="ev-glance">
       <button type="button" data-goto="team"><i class="fas fa-users"></i><span><strong>{{ team|length }} {{ 'person' if team|length == 1 else 'people' }} on the team</strong>
         <small>{% if not team %}Nobody yet{% elif ns.waiting or ns.declined %}{% if ns.waiting %}{{ ns.waiting }} shift{{ '' if ns.waiting == 1 else 's' }} awaiting a response{% endif %}{% if ns.waiting and ns.declined %} · {% endif %}{% if ns.declined %}{{ ns.declined }} declined{% endif %}{% else %}Everyone has confirmed{% endif %}</small></span></button>
@@ -119,7 +120,7 @@
   </div>
   <div>
     <div class="card">
-      <div class="sw-card-head"><h3>Gear and plans</h3></div>
+      <div class="sw-card-head"><h2>Gear and plans</h2></div>
       {% with link_picklist=event.id %}{% include 'crew/_gear_clashes.html' %}{% endwith %}
       <div style="display:grid;gap:.6rem">
         <a class="btn btn-primary" href="{{ url_for('unit_tracking.checkout_page', event_id=event.id) }}"><i class="fas fa-qrcode"></i>Scan gear out / in</a>
@@ -129,14 +130,14 @@
       </div>
     </div>
     <div class="card">
-      <div class="sw-card-head"><h3>Backstage calls</h3></div>
+      <div class="sw-card-head"><h2>Backstage calls</h2></div>
       <div style="display:grid;gap:.6rem">
         {% if can_edit %}<a class="btn btn-primary" href="{{ url_for('show_caller.show', event_id=event.id, calls=1) }}" title="Give calls from the show caller, next to the running order"><i class="fas fa-bullhorn"></i>Give calls ({{ event.backstage_calls|length }} logged)</a>{% endif %}
         <a class="btn btn-secondary" href="{{ url_for('backstage.display', event_id=event.id) }}" target="_blank"><i class="fas fa-tv"></i>Backstage display</a>
       </div>
     </div>
     <div class="card">
-      <div class="sw-card-head"><h3>Details</h3></div>
+      <div class="sw-card-head"><h2>Details</h2></div>
       <dl class="sw-detail-grid">
         <dt>Starts</dt><dd>{{ event.event_date.strftime('%a %d %b %Y') }}{% if not event.all_day %}, {{ event.event_date.strftime('%I:%M %p').lstrip('0') }}{% endif %}</dd>
         <dt>Ends</dt><dd>{{ end.strftime('%a %d %b %Y') }}{% if not event.all_day %}, {{ end.strftime('%I:%M %p').lstrip('0') }}{% endif %}</dd>
@@ -151,7 +152,7 @@
   <!-- TEAM & SHIFTS -->
   <div class="card">
     <div class="sw-card-head">
-      <h3><i class="fas fa-users"></i> Team &amp; shifts ({{ team|length }})</h3>
+      <h2><i class="fas fa-users"></i> Team &amp; shifts ({{ team|length }})</h2>
       <div class="sw-actions-bar">
         {% if can_manage %}
         <button class="btn btn-sm btn-primary" data-act="add-person"><i class="fas fa-user-plus"></i>Add person</button>
@@ -213,7 +214,7 @@
   <!-- TASKS -->
   <div class="card" data-task-group>
     <div class="sw-card-head">
-      <h3><i class="fas fa-list-check"></i> Tasks (<span data-task-count>{{ tasks_done }}/{{ tasks|length }}</span>)</h3>
+      <h2><i class="fas fa-list-check"></i> Tasks (<span data-task-count>{{ tasks_done }}/{{ tasks|length }}</span>)</h2>
       <div class="sw-actions-bar">
         {% if can_tasks %}<button class="btn btn-sm btn-primary" data-act="add-task"><i class="fas fa-plus"></i>Add task</button>{% endif %}
         <button class="btn btn-sm btn-ghost" data-act="pdf-part" data-part="tasks" title="Download just this part as a PDF"><i class="fas fa-file-pdf"></i>PDF</button>
@@ -236,7 +237,7 @@
 <section class="ev-pane" data-pane="schedule" hidden>
   <!-- SCHEDULE -->
   <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-clock"></i> Schedule (<span id="schedCount">{{ schedules|length }}</span>)</h3>
+    <div class="sw-card-head"><h2><i class="fas fa-clock"></i> Schedule (<span id="schedCount">{{ schedules|length }}</span>)</h2>
       <div class="sw-actions-bar">
         {% if can_manage %}<button class="btn btn-sm btn-primary" data-act="import-file" data-kind="schedule" title="Add rows from Excel, CSV or a Word table. You can also drop the file here."><i class="fas fa-file-import"></i>Import spreadsheet</button>
         <button class="btn btn-sm btn-ghost" data-act="paste-sched"><i class="fas fa-paste"></i>Paste a list</button>{% endif %}
@@ -270,7 +271,7 @@
 <section class="ev-pane" data-pane="run" hidden>
   <!-- RUNNING ORDER: acts / segments, each with its songs; planned times from the order, actual from the clock -->
   <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-list-ol"></i> Running order (<span id="runCount">{{ run_order.count }}</span>)</h3>
+    <div class="sw-card-head"><h2><i class="fas fa-list-ol"></i> Running order (<span id="runCount">{{ run_order.count }}</span>)</h2>
       <div class="sw-actions-bar">
         {% if can_manage %}<button class="btn btn-sm btn-primary" data-act="import-file" data-kind="run" title="Add rows from Excel, CSV or a Word table. You can also drop the file here."><i class="fas fa-file-import"></i>Import spreadsheet</button>
         <button class="btn btn-sm btn-ghost" data-act="paste-run"><i class="fas fa-paste"></i>Paste a list</button>{% endif %}
@@ -319,7 +320,7 @@
 <section class="ev-pane" data-pane="notes" hidden>
   <!-- NOTES -->
   <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-sticky-note"></i> Notes ({{ notes|length }})</h3>
+    <div class="sw-card-head"><h2><i class="fas fa-sticky-note"></i> Notes ({{ notes|length }})</h2>
       <div class="sw-actions-bar"><button class="btn btn-sm btn-primary" data-act="add-note"><i class="fas fa-plus"></i>Add note</button>
         <button class="btn btn-sm btn-ghost" data-act="pdf-part" data-part="notes" title="Download just this part as a PDF"><i class="fas fa-file-pdf"></i>PDF</button></div></div>
     {% for n in notes %}
@@ -560,6 +561,7 @@ document.addEventListener('click', (e) => {
   if (t.dataset.goto) window.scrollTo({ top: 0 });
 });
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+SW.tabs(document.getElementById('evTabs'), (t) => document.querySelector(`.ev-pane[data-pane="${t.dataset.tab}"]`));
 showTab(location.hash.slice(1) || 'overview');
 
 const find = document.getElementById('evFind');

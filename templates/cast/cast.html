@@ -17,7 +17,7 @@
         <i class="fas fa-theater-masks"></i> Assign to Production
     </button>
     {% endif %}
-    <select id="eventFilter" onchange="filterByEvent(this.value)" style="padding: 0.625rem 1rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; min-width: 200px;">
+    <select id="eventFilter" aria-label="Filter by production" onchange="filterByEvent(this.value)" style="padding: 0.625rem 1rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; min-width: 200px;">
         <option value="">All Productions</option>
         {% for event in events %}
         <option value="{{ event.id }}">{{ event.title }}</option>
