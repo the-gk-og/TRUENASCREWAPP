@@ -3,7 +3,7 @@
  *
  *   SW.api(method, url, data)      fetch JSON, throws Error(.status, .payload)
  *   SW.toast(msg, type, opts)      small notification (opts.action + onAction: a button, e.g. Undo)
- *   SW.undoToast(msg, onUndo)      a toast with an Undo button for 8 seconds
+ *   SW.undoToast(msg, onUndo)      a toast with an Undo button (15 s, waits on hover/focus, Ctrl+Z)
  *   SW.confirm(msg, opts)          -> Promise<boolean>
  *   SW.choice(msg, options, opts)  -> Promise<value|null>
  *   SW.form({...})                 declarative modal form (see below)
@@ -13,6 +13,8 @@
  *   SW.bulkShiftForm({...})        pick many people and give them all the same shift
  *   SW.scheduleForm / SW.runForm   schedule items + running-order acts / songs
  *   SW.taskForm({...})             add / edit an event task, shift task or assigned task
+ *   SW.tabs(tablist, panelFor)     completes the ARIA tab pattern (roles, ids, arrow keys)
+ *   SW.announce(msg, assertive)    say something to screen readers
  *
  * Everything user-supplied is escaped with SW.esc before touching innerHTML.
  * Markdown HTML comes from the server, already sanitised.
@@ -87,6 +89,28 @@
   // ---------------------------------------------------------------- toasts
   // opts (optional) adds a button (e.g. Undo); clicking it runs the callback once and closes the toast.
   // Either { action: 'Undo', onAction: fn, duration: ms } or { action: { label, onClick } }.
+  // The text is also written to an empty live region (base.html), which screen readers announce
+  // reliably; errors go to the assertive one. A toast waits while the pointer or focus is on it.
+  // The newest toast with an action can be run from the keyboard with Ctrl+Z / Cmd+Z.
+  const liveNode = (assertive) => {
+    const id = assertive ? 'swAlert' : 'swLive';
+    let n = document.getElementById(id);
+    if (!n) {
+      n = el('div', 'sr-only sw-live'); n.id = id;
+      n.setAttribute('role', assertive ? 'alert' : 'status');
+      n.setAttribute('aria-live', assertive ? 'assertive' : 'polite');
+      document.body.appendChild(n);
+    }
+    return n;
+  };
+  SW.announce = function (msg, assertive) {
+    const n = liveNode(assertive);
+    n.textContent = '';
+    // a fresh node per message so the same words twice are still read
+    setTimeout(() => { const p = el('p'); p.textContent = msg; n.replaceChildren(p); }, 60);
+  };
+  const actionToasts = [];
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
   SW.toast = function (msg, type, opts) {
     opts = opts || {};
     if (opts.action && typeof opts.action === 'object') {
@@ -95,26 +119,79 @@
     let box = document.querySelector('.sw-toasts');
     if (!box) { box = el('div', 'sw-toasts'); document.body.appendChild(box); }
     const t = el('div', `sw-toast ${type === 'error' ? 'error' : 'ok'}`);
-    t.setAttribute('role', 'status');
-    const close = () => { if (t.isConnected && !t.classList.contains('out')) { t.classList.add('out'); setTimeout(() => t.remove(), 250); } };
+    let timer = null, left = opts.duration || (opts.action ? 15000 : type === 'error' ? 7000 : 4000), since = 0;
+    const close = () => {
+      clearTimeout(timer);
+      const i = actionToasts.indexOf(api); if (i >= 0) actionToasts.splice(i, 1);
+      if (t.isConnected && !t.classList.contains('out')) { t.classList.add('out'); setTimeout(() => t.remove(), 250); }
+    };
+    const run = () => { if (!t.isConnected || t.classList.contains('out')) return; close(); if (opts.onAction) opts.onAction(); };
+    const api = { close, run };
+    let spoken = msg;
     if (opts.action) {
       t.classList.add('has-action');
       const m = el('span'); m.textContent = msg;
       const b = el('button', 'sw-toast-btn'); b.type = 'button'; b.textContent = opts.action;
-      b.addEventListener('click', () => { close(); if (opts.onAction) opts.onAction(); }, { once: true });
+      b.setAttribute('aria-keyshortcuts', isMac ? 'Meta+Z' : 'Control+Z');
+      b.addEventListener('click', run, { once: true });
       t.append(m, b);
+      actionToasts.push(api);
+      spoken = `${msg}. ${opts.action}: press ${isMac ? 'Command' : 'Control'} Z.`;
     } else t.textContent = msg;
     box.appendChild(t);
-    setTimeout(close, opts.duration || (opts.action ? 8000 : type === 'error' ? 5000 : 2800));
-    return { close };
+    SW.announce(spoken, type === 'error');
+    const start = () => { clearTimeout(timer); since = Date.now(); timer = setTimeout(close, left); };
+    const pause = () => { if (!timer) return; clearTimeout(timer); timer = null; left = Math.max(left - (Date.now() - since), 2000); };
+    const resume = () => { if (!timer && !t.matches(':hover') && !t.contains(document.activeElement)) start(); };
+    t.addEventListener('mouseenter', pause);
+    t.addEventListener('mouseleave', resume);
+    t.addEventListener('focusin', pause);
+    t.addEventListener('focusout', () => setTimeout(resume, 0));
+    start();
+    return api;
   };
-  /** A toast with an Undo button for about 8 seconds: SW.undoToast('Deleted “Band”', () => putBack()). */
+  /** A toast with an Undo button for about 15 seconds: SW.undoToast('Deleted “Band”', () => putBack()). */
   SW.undoToast = (msg, onUndo) => SW.toast(msg, 'ok', { action: 'Undo', onAction: onUndo });
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || !actionToasts.length || e.key.toLowerCase() !== 'z' || e.shiftKey || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || (t.matches && t.matches('input, textarea, select')))) return; // the field's own undo
+    e.preventDefault();
+    actionToasts[actionToasts.length - 1].run();
+  });
 
   // --------------------------------------------------------------- dialogs
   const stack = [];
+  let dlgSeq = 0;
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), '
+    + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"], summary';
+  const focusables = (root) => [...root.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null || n === document.activeElement);
+  // While a dialog is open, everything else on the page is inert: no Tab, no screen-reader browsing.
+  // Toasts and the live regions stay reachable (Undo must keep working).
+  function syncInert() {
+    const top = stack[stack.length - 1];
+    [...document.body.children].forEach((n) => {
+      const keep = !top || n === top.overlay || n.matches('.sw-toasts, .sw-live, script, style');
+      if (!keep && !n.inert) { n.inert = true; n.dataset.swInert = '1'; }
+      else if (keep && n.dataset.swInert) { n.inert = false; delete n.dataset.swInert; }
+    });
+  }
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && stack.length) stack[stack.length - 1].requestClose();
+    if (!stack.length) return;
+    const top = stack[stack.length - 1];
+    if (e.key === 'Escape') {
+      // let an open <select>, the markdown preview or an autocomplete list take the first Esc
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      top.requestClose();
+    } else if (e.key === 'Tab') {
+      // keep Tab inside the dialog, wrapping at either end
+      const f = focusables(top.el);
+      if (!f.length) { e.preventDefault(); top.el.focus(); return; }
+      const first = f[0], last = f[f.length - 1], a = document.activeElement;
+      if (e.shiftKey && (a === first || !top.el.contains(a))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !top.el.contains(a))) { e.preventDefault(); first.focus(); }
+    }
   });
   // Leaving the page while a dialog holds unsaved typing asks the browser to warn.
   window.addEventListener('beforeunload', (e) => {
@@ -136,8 +213,12 @@
     const dlg = el('div', `sw-dialog${wide ? ' wide' : ''}`);
     dlg.setAttribute('role', 'dialog');
     dlg.setAttribute('aria-modal', 'true');
+    dlg.tabIndex = -1;
     const head = el('div', 'sw-dialog-head');
     const h = el('h2'); h.textContent = title || '';
+    h.id = `swDlgTitle${++dlgSeq}`;
+    dlg.setAttribute('aria-labelledby', h.id);
+    const opener = document.activeElement;
     const x = el('button', 'sw-x', '&times;'); x.type = 'button'; x.setAttribute('aria-label', 'Close');
     head.append(h, x);
     const bodyEl = el('div', 'sw-dialog-body');
@@ -146,13 +227,19 @@
     document.body.appendChild(overlay);
     document.body.classList.add('sw-noscroll');
     const api = {
-      el: dlg, body: bodyEl, setTitle: (t) => { h.textContent = t; },
+      el: dlg, body: bodyEl, overlay, setTitle: (t) => { h.textContent = t; },
       close() {
         const i = stack.indexOf(api);
         if (i < 0) return;
         stack.splice(i, 1);
         overlay.remove();
         if (!stack.length) document.body.classList.remove('sw-noscroll');
+        syncInert();
+        // focus goes back where it was, unless the closing action already moved it somewhere sensible
+        const a = document.activeElement;
+        if (opener && opener.isConnected && opener.focus && (!a || a === document.body || !a.isConnected)) {
+          try { opener.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+        }
         if (onClose) onClose();
       },
       isDirty: () => (isDirty ? !!isDirty(touched) : touched),
@@ -180,6 +267,13 @@
     overlay.addEventListener('mousedown', (e) => { downOutside = e.target === overlay; });
     overlay.addEventListener('click', (e) => { if (downOutside && e.target === overlay) api.requestClose(); downOutside = false; });
     stack.push(api);
+    syncInert();
+    // Callers usually focus a field themselves; if they don't, put focus in the dialog
+    setTimeout(() => {
+      if (!dlg.isConnected || dlg.contains(document.activeElement)) return;
+      const f = focusables(bodyEl).find((n) => !n.matches('.sw-x'));
+      (f || dlg).focus();
+    }, 0);
     return api;
   }
   SW.dialog = openDialog;
@@ -219,6 +313,60 @@
       });
       d.body.append(p, list);
     });
+  };
+
+  // ------------------------------------------------------------------ tabs
+  /**
+   * SW.tabs(tablist, panelFor) completes the ARIA tab pattern on existing markup:
+   * role=tab / tabpanel, aria-controls + aria-labelledby, one Tab stop (roving tabindex)
+   * and Left/Right/Home/End to move between tabs (which also selects, by clicking it).
+   * The page keeps its own click handler and marks the chosen tab with aria-selected
+   * (or the class "on"); this keeps the rest in step.  panelFor(tab) -> panel element.
+   */
+  SW.tabs = function (list, panelFor) {
+    if (!list) return;
+    list.setAttribute('role', 'tablist');
+    const tabs = () => [...list.querySelectorAll('button, [role=tab]')].filter((t) => !t.hidden);
+    const isOn = (t) => t.getAttribute('aria-selected') === 'true' || t.classList.contains('on');
+    let syncing = false;
+    const sync = () => {
+      if (syncing) return;
+      syncing = true;
+      const all = tabs();
+      const on = all.find(isOn) || all[0];
+      all.forEach((t, i) => {
+        t.setAttribute('role', 'tab');
+        if (!t.id) t.id = `${list.id || 'swTabs'}-tab-${i}`;
+        const sel = t === on;
+        if (t.getAttribute('aria-selected') !== String(sel)) t.setAttribute('aria-selected', String(sel));
+        t.tabIndex = sel ? 0 : -1;
+        const p = panelFor(t);
+        if (p) {
+          if (!p.id) p.id = `${t.id}-panel`;
+          t.setAttribute('aria-controls', p.id);
+          p.setAttribute('role', 'tabpanel');
+          p.setAttribute('aria-labelledby', t.id);
+          if (!p.hasAttribute('tabindex')) p.tabIndex = 0;   // so a panel with no controls is still reachable
+        }
+      });
+      syncing = false;
+    };
+    new MutationObserver(sync).observe(list, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'class', 'hidden'] });
+    list.addEventListener('keydown', (e) => {
+      const all = tabs(), i = all.indexOf(document.activeElement);
+      if (i < 0) return;
+      let n = null;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') n = (i + 1) % all.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') n = (i - 1 + all.length) % all.length;
+      else if (e.key === 'Home') n = 0;
+      else if (e.key === 'End') n = all.length - 1;
+      if (n === null) return;
+      e.preventDefault();
+      all[n].focus();
+      all[n].click();
+    });
+    sync();
+    return { sync };
   };
 
   // -------------------------------------------------------------- markdown

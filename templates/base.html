@@ -44,7 +44,10 @@
         // Apply saved theme before first paint (prevents a flash of the wrong one)
         (function () {
             try {
-                document.documentElement.setAttribute('data-theme', localStorage.getItem('showwise-theme') || 'light');
+                // A theme picked in the menu wins; otherwise follow the device's setting
+                var saved = localStorage.getItem('showwise-theme');
+                var sys = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-theme', saved || sys);
                 document.documentElement.setAttribute('data-colorblind', localStorage.getItem('showwise-colorblind') || 'none');
             } catch (e) {}
         })();
@@ -52,6 +55,7 @@
     {% block head_extra %}{% endblock %}
 </head>
 <body>
+    {% if current_user.is_authenticated %}<a class="sw-skip" href="#main" onclick="event.preventDefault(); const m = document.getElementById('main'); m.focus(); m.scrollIntoView();">Skip to content</a>{% endif %}
     <!-- Hidden SVG colorblind simulation filters -->
     <svg style="position:absolute;width:0;height:0;overflow:hidden;" aria-hidden="true">
         <defs>
@@ -181,7 +185,7 @@
         </div>
     </header>
 
-    <main class="main-content">
+    <main class="main-content" id="main" tabindex="-1">
         {# Shown by sw-shell.js when the device has no connection #}
         <div class="sw-offline" id="swOffline" hidden>
             <i class="fas fa-wifi"></i>
@@ -236,8 +240,16 @@
             _highlightCbOpt(mode);
         }
         (function () {
-            const cb = localStorage.getItem('showwise-colorblind') || 'none';
+            let cb = 'none';
+            try { cb = localStorage.getItem('showwise-colorblind') || 'none'; } catch (e) {}
             _applyCbFilter(cb); _highlightCbOpt(cb); _themeLabel();
+            // Follow the device's light/dark switch until someone picks a theme here
+            if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+                let saved = null; try { saved = localStorage.getItem('showwise-theme'); } catch (x) {}
+                if (saved) return;
+                document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
+                _themeLabel();
+            });
         })();
 
         /* ---------- Sidebar (phones) ---------- */
@@ -261,6 +273,10 @@
             if (event.target.classList && event.target.classList.contains('modal')) event.target.style.display = 'none';
         };
     </script>
+    {# Toasts: the visible stack, plus two empty live regions that screen readers already watch #}
+    <div class="sw-toasts" aria-label="Notifications" role="region"></div>
+    <div class="sr-only sw-live" role="status" aria-live="polite" id="swLive"></div>
+    <div class="sr-only sw-live" role="alert" aria-live="assertive" id="swAlert"></div>
     {% if current_user.is_authenticated %}
     <script src="{{ asset('js/sw-ui.js') }}"></script>
     <script src="{{ asset('js/sw-shell.js') }}"></script>

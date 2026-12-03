@@ -25,7 +25,7 @@
     .et-box > summary .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .et-box > summary small { font-weight: 500; color: var(--text-secondary); }
     .et-count { font-size: .85rem; font-weight: 600; color: var(--text-secondary); }
-    .et-n { min-width: 22px; padding: 0 .4rem; border-radius: 999px; background: var(--primary); color: #fff; font-size: .78rem; text-align: center; line-height: 22px; }
+    .et-n { min-width: 22px; padding: 0 .4rem; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: .78rem; text-align: center; line-height: 22px; }
     .et-body { padding: 0 .75rem .75rem; }
     .et-body .sw-progress { margin: 0 0 .7rem; }
     .et-link { display: inline-block; margin-top: .6rem; font-size: .85rem; color: var(--primary); text-decoration: none; }
@@ -148,7 +148,7 @@
         display: flex; align-items: center; gap: .55rem;
         border: 0; border-radius: 999px; cursor: pointer;
         background: var(--primary);
-        color: #fff; font-size: 1rem; font-weight: 700;
+        color: var(--on-primary); font-size: 1rem; font-weight: 700;
         box-shadow: var(--shadow-md);
     }
     .td-fab:active { transform: scale(.97); }
@@ -210,7 +210,7 @@
     .td-save, .td-del {
         min-height: 50px; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; border: 0;
     }
-    .td-save { background: var(--primary); color: #fff; }
+    .td-save { background: var(--primary); color: var(--on-primary); }
     .td-save:disabled { opacity: .6; cursor: default; }
     .td-del { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
     .td-del.armed { background: var(--danger); color: #fff; }

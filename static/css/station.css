@@ -51,7 +51,7 @@
 .ks-pad button { min-height: 76px; font-size: 1.8rem; font-weight: 600; border-radius: var(--radius-lg); cursor: pointer;
                  background: var(--bg-card); color: var(--text-primary); border: 2px solid var(--border); }
 .ks-pad button:active { background: var(--bg-nav-hover); }
-.ks-pad button.ok { background: var(--primary); border-color: var(--primary); color: #fff; }
+.ks-pad button.ok { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 
 .ks-greet { font-size: 2rem; margin-bottom: .25rem; }
 .ks-choices { display: flex; flex-direction: column; gap: .7rem; margin-top: 1rem; }

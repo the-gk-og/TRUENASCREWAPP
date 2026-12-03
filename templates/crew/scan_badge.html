@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Scan badge — ShowWise{% endblock %}
+{% block title %}Scan badge - ShowWise{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="{{ asset('css/station.css') }}">{% endblock %}
 
 {% block content %}
@@ -21,7 +21,7 @@
 </div>
 
 <div class="card no-print">
-    <div class="sw-card-head"><h3><i class="fas fa-keyboard"></i> PIN</h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-keyboard"></i> PIN</h2></div>
     <p class="sw-muted" style="margin-bottom:1rem">No badge on you? Pick your name at the station and type a PIN instead.
         {% if badge.pin_hash %}<strong>You have a PIN set.</strong>{% else %}You haven’t set one yet.{% endif %}</p>
     <form id="pinForm" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center">

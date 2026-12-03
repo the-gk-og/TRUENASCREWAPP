@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Scan stations — ShowWise{% endblock %}
+{% block title %}Scan stations - ShowWise{% endblock %}
 
 {% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">{% endblock %}
 
@@ -11,7 +11,7 @@
 </div>
 
 <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-plus"></i> Add a station</h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-plus"></i> Add a station</h2></div>
     <p class="sw-muted" style="margin-bottom:1rem">You get a one-time pairing code. Open <code>{{ request.host_url }}station/pair</code> on the device and enter it, or scan the QR with the device.
         People sign in at the station with their badge (Settings › Scan badge) or their name and PIN. Every scan is recorded as that person.</p>
     <form id="stNew" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end">
@@ -24,7 +24,7 @@
 </div>
 
 <div class="card" id="stPairing" hidden>
-    <div class="sw-card-head"><h3><i class="fas fa-link"></i> Pair <span id="stPairName"></span></h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-link"></i> Pair <span id="stPairName"></span></h2></div>
     <div style="display:flex;gap:1.5rem;flex-wrap:wrap;align-items:center">
         <div id="stQr" style="padding:.75rem;background:#fff;border:1px solid var(--border);border-radius:8px"></div>
         <div>
@@ -36,7 +36,7 @@
 </div>
 
 <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-list"></i> Stations</h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-list"></i> Stations</h2></div>
     <div class="sw-table-wrap"><table class="sw-table">
         <thead><tr><th>Name</th><th>State</th><th>Idle sign-out</th><th>Last seen</th><th></th></tr></thead>
         <tbody id="stBody"><tr><td colspan="5" class="sw-muted">Loading…</td></tr></tbody>

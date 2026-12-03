@@ -8,7 +8,8 @@
     .pn-field label, .pn-label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: .3rem; color: var(--text-primary); }
     .pn-field input[type=text], .pn-field input[type=date], .pn-field input[type=datetime-local], .pn-field textarea, .pn-field select { width: 100%; }
     .pn-hint { font-size: .82rem; color: var(--text-secondary); margin-top: .25rem; }
-    .pn-row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .9rem; }
+    .pn-row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .9rem; }
+    .pn-field, .pn-slot > * { min-width: 0; }
     .pn-slot { display: grid; grid-template-columns: minmax(8rem, 1.2fr) auto minmax(9rem, 1fr) minmax(9rem, 1fr) auto; gap: .5rem; align-items: end;
                padding: .6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card); }
     .pn-slot label { font-size: .78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: .2rem; }
@@ -27,6 +28,7 @@
         .pn-slot { grid-template-columns: 1fr 1fr; }
         .pn-slot > :first-child { grid-column: 1 / -1; }
     }
+    @media (max-width: 480px) { .pn-slot { grid-template-columns: minmax(0, 1fr); } }
 </style>
 
 <div class="sw-head">

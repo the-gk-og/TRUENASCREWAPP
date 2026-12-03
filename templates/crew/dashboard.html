@@ -107,14 +107,14 @@
         padding: 0 1rem;
         border-radius: 8px;
         background: var(--primary);
-        color: #fff;
+        color: var(--on-primary);
         font-weight: 600; font-size: 0.95rem;
         text-decoration: none;
     }
     .dash-btn:active { transform: scale(0.98); }
     .dash-btn.ghost { background: transparent; color: var(--primary); border: 1px solid var(--border); }
     .dash-btns { display: flex; flex-wrap: wrap; gap: 0 .6rem; }
-    .dash-countdown.soon { background: var(--primary); color: #fff; }
+    .dash-countdown.soon { background: var(--primary); color: var(--on-primary); }
 
     /* ---------- Today's event: three big buttons ---------- */
     .dash-today-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin-top: 1rem; }
@@ -127,7 +127,7 @@
     }
     .dash-big i { font-size: 1.5rem; width: 2rem; text-align: center; color: var(--primary); }
     .dash-big small { display: block; font-size: .82rem; font-weight: 500; color: var(--text-secondary); }
-    .dash-big.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .dash-big.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
     .dash-big.primary i, .dash-big.primary small { color: inherit; }
     .dash-big.primary small { opacity: .85; }
     .dash-big:active { transform: scale(.985); }
@@ -405,7 +405,7 @@
     <!-- Quick actions + tasks -->
     <div class="dash-side">
         <section>
-            <h3 class="dash-section-title">Quick actions</h3>
+            <h2 class="dash-section-title">Quick actions</h2>
             <div class="dash-actions">
                 <a class="dash-action" href="{{ url_for('calendar.calendar') }}"><i class="far fa-calendar-alt"></i>Calendar</a>
                 <a class="dash-action" href="{{ url_for('crew.my_schedule') }}"><i class="far fa-clock"></i>My Schedule</a>
@@ -423,10 +423,10 @@
         {% set low_stock = consumables_low() if current_user.is_admin else [] %}
         {% if current_user.is_admin and (maint_alerts or gear_out_late or low_stock) %}
         <section>
-            <h3 class="dash-section-title">
+            <h2 class="dash-section-title">
                 <span>Equipment</span>
                 <a href="{{ url_for('equipment.equipment_list') }}">View</a>
-            </h3>
+            </h2>
             <ul class="dash-list">
                 {% if gear_out_late %}
                 <li>
@@ -474,10 +474,10 @@
         {% endif %}
 
         <section>
-            <h3 class="dash-section-title">
+            <h2 class="dash-section-title">
                 <span>Tasks</span>
                 {% if pending_tasks_count > 3 %}<a href="{{ url_for('todos.todos') }}">View all ({{ pending_tasks_count }})</a>{% endif %}
-            </h3>
+            </h2>
             {% if pending_tasks %}
             <ul class="dash-list">
                 {% for task in pending_tasks[:3] %}
@@ -504,10 +504,10 @@
 
         {# The help wiki, on the home page: search it, or jump to the common questions #}
         <section class="dash-help" aria-label="Help">
-            <h3 class="dash-section-title">
+            <h2 class="dash-section-title">
                 <span><i class="fas fa-circle-question" style="color:var(--primary)"></i> Help &amp; how-to</span>
                 <a href="{{ url_for('help.index') }}">All topics</a>
-            </h3>
+            </h2>
             <form class="dash-help-search" action="{{ url_for('help.index') }}" method="get" role="search">
                 <input type="search" name="q" class="sw-input" placeholder="How do I…? e.g. swap a shift" aria-label="Search help" autocomplete="off">
                 <button type="submit" class="btn btn-secondary" aria-label="Search help"><i class="fas fa-magnifying-glass"></i></button>
@@ -531,10 +531,10 @@
 
     <!-- Upcoming events -->
     <section class="dash-events">
-        <h3 class="dash-section-title">
+        <h2 class="dash-section-title">
             <span>Upcoming events</span>
             <a href="{{ url_for('calendar.calendar') }}">Calendar</a>
-        </h3>
+        </h2>
         {% if upcoming_rows %}
         <ul class="dash-events-list">
             {% for row in upcoming_rows %}

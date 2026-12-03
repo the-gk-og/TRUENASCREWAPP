@@ -11,12 +11,12 @@
   <div class="sw-head-actions"><a class="btn btn-secondary" href="{{ url_for('scan_station.admin_page') }}"><i class="fas fa-barcode"></i> Scan stations</a></div>
 </div>
 
-<div class="adm-tabs" role="tablist">
-  <button data-tab="overview" class="on">Overview{% if stats.pending or stats.declined %}<span class="dot">{{ stats.pending + stats.declined }}</span>{% endif %}</button>
-  <button data-tab="users">Users</button>
-  <button data-tab="invites">Invites</button>
-  <button data-tab="notifications">Notifications</button>
-  <button data-tab="data">Data &amp; backups</button>
+<div class="adm-tabs" role="tablist" aria-label="Admin sections" id="admTabs">
+  <button type="button" role="tab" aria-selected="true" data-tab="overview" class="on">Overview{% if stats.pending or stats.declined %}<span class="dot">{{ stats.pending + stats.declined }}<span class="sr-only"> need attention</span></span>{% endif %}</button>
+  <button type="button" role="tab" aria-selected="false" data-tab="users">Users</button>
+  <button type="button" role="tab" aria-selected="false" data-tab="invites">Invites</button>
+  <button type="button" role="tab" aria-selected="false" data-tab="notifications">Notifications</button>
+  <button type="button" role="tab" aria-selected="false" data-tab="data">Data &amp; backups</button>
 </div>
 
 <!-- ================= OVERVIEW ================= -->
@@ -35,7 +35,7 @@
 
   <div class="adm-grid">
     <div class="card">
-      <div class="sw-card-head"><h3><i class="fas fa-user-times"></i> Declined shifts</h3></div>
+      <div class="sw-card-head"><h2><i class="fas fa-user-times"></i> Declined shifts</h2></div>
       {% for d in declined %}
       <div class="adm-item"><a href="{{ url_for('events.event_detail', id=d.event_id) }}"><div class="t">{{ d.name }} · {{ d.role }}</div>
         <div class="m">{{ d.event }} · {{ d.start.strftime('%a %d %b, %I:%M %p') }}</div>
@@ -44,7 +44,7 @@
       {% else %}<div class="adm-empty">Nobody has declined an upcoming shift.</div>{% endfor %}
     </div>
     <div class="card">
-      <div class="sw-card-head"><h3><i class="fas fa-hourglass-half"></i> Awaiting response</h3></div>
+      <div class="sw-card-head"><h2><i class="fas fa-hourglass-half"></i> Awaiting response</h2></div>
       {% for d in pending %}
       <div class="adm-item"><a href="{{ url_for('events.event_detail', id=d.event_id) }}"><div class="t">{{ d.name }} · {{ d.role }}</div>
         <div class="m">{{ d.event }} · {{ d.start.strftime('%a %d %b, %I:%M %p') }}</div></a></div>
@@ -52,7 +52,7 @@
       {% if stats.pending > pending|length %}<div class="m sw-muted">+ {{ stats.pending - pending|length }} more</div>{% endif %}
     </div>
     <div class="card">
-      <div class="sw-card-head"><h3><i class="fas fa-calendar-day"></i> Upcoming events</h3>
+      <div class="sw-card-head"><h2><i class="fas fa-calendar-day"></i> Upcoming events</h2>
         <a class="btn btn-sm btn-primary" href="{{ url_for('events.events_list') }}">All events</a></div>
       {% for e in upcoming %}
       <div class="adm-item"><a href="{{ url_for('events.event_detail', id=e.id) }}"><div class="t">{{ e.title }}</div>
@@ -61,7 +61,7 @@
       {% else %}<div class="adm-empty">No upcoming events.</div>{% endfor %}
     </div>
     <div class="card">
-      <div class="sw-card-head"><h3>Quick actions</h3></div>
+      <div class="sw-card-head"><h2>Quick actions</h2></div>
       <div style="display:grid;gap:.6rem">
         <a class="btn btn-secondary" href="{{ url_for('calendar.calendar') }}"><i class="fas fa-calendar-plus"></i>Open calendar</a>
         <a class="btn btn-secondary" href="{{ url_for('admin.export_events_csv') }}"><i class="fas fa-download"></i>Export events &amp; shifts (CSV)</a>
@@ -99,7 +99,7 @@
 <!-- ================= NOTIFICATIONS ================= -->
 <section class="adm-pane" id="pane-notifications" hidden>
   <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-bell"></i> Shift reminders</h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-bell"></i> Shift reminders</h2></div>
     <p class="sw-muted" style="margin-bottom:1rem">Everyone on a shift gets one email in the 24 hours before it starts, unless they declined it.</p>
     <label class="sw-check" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="nReminders"> Email people a reminder before their shift</label>
     <p class="sw-muted" id="nRemindersOff" style="margin-top:.5rem;font-size:.88rem" hidden>Reminders are off. Nobody will be emailed before their shifts.</p>
@@ -108,12 +108,12 @@
     </div>
   </div>
   <div class="card">
-    <div class="sw-card-head"><h3><i class="fas fa-user-times"></i> When someone declines a shift</h3></div>
+    <div class="sw-card-head"><h2><i class="fas fa-user-times"></i> When someone declines a shift</h2></div>
     <p class="sw-muted" style="margin-bottom:1rem">Choose who gets an email the moment a crew member declines a shift (with their reason, if they gave one).</p>
     <div class="adm-banner" id="nMailWarn" hidden><i class="fas fa-exclamation-triangle"></i><span>Email isn't set up on this server (MAIL_USERNAME is empty), so nothing can be sent yet.</span></div>
     <label class="sw-check" style="display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem"><input type="checkbox" id="nEnabled"> Send an email when a shift is declined</label>
     <div id="nBody">
-      <h4 style="margin:1rem 0 .25rem">Who should be told?</h4>
+      <h3 style="margin:1rem 0 .25rem">Who should be told?</h3>
       <div class="adm-people" id="nPeople"></div>
       <label class="sw-check" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="nCreator"> Also email whoever created the event</label>
     </div>
@@ -128,13 +128,13 @@
 <section class="adm-pane" id="pane-data" hidden>
   <div class="adm-row">
     <div class="card">
-      <div class="sw-card-head"><h3><i class="fas fa-database"></i> Backups</h3>
+      <div class="sw-card-head"><h2><i class="fas fa-database"></i> Backups</h2>
         <div class="sw-actions-bar"><button class="btn btn-sm btn-success" id="bMake"><i class="fas fa-download"></i>Create backup</button>
         <button class="btn btn-sm btn-secondary" id="bRestore"><i class="fas fa-upload"></i>Restore…</button></div></div>
       <div id="bList"><p class="adm-empty">Loading…</p></div>
     </div>
     <div class="card">
-      <div class="sw-card-head"><h3><i class="fas fa-file-import"></i> Import equipment</h3></div>
+      <div class="sw-card-head"><h2><i class="fas fa-file-import"></i> Import equipment</h2></div>
       <button class="btn btn-secondary" id="eCsv" style="width:100%;margin-bottom:.6rem"><i class="fas fa-file-csv"></i>Import from CSV</button>
       <button class="btn btn-secondary" id="eSheet" style="width:100%"><i class="fas fa-table"></i>Import from SheetDB</button>
       <hr style="margin:1.25rem 0;border:none;border-top:1px solid var(--border)">
@@ -176,7 +176,10 @@ let USERS = A.users, INVITES = [], NOTIF = null;
 function openTab(name) {
   if (!$('pane-' + name)) name = 'overview';
   document.querySelectorAll('.adm-pane').forEach((p) => { p.hidden = p.id !== 'pane-' + name; });
-  document.querySelectorAll('.adm-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.adm-tabs button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.tab === name);
+    b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  });
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   if (name === 'invites') loadInvites();
   if (name === 'notifications') loadNotif();
@@ -185,6 +188,7 @@ function openTab(name) {
 document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => openTab(b.dataset.tab));
 document.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => openTab(b.dataset.go));
 window.addEventListener('hashchange', () => openTab(location.hash.slice(1)));
+SW.tabs($('admTabs'), (t) => $('pane-' + t.dataset.tab));
 
 // ---------- users ----------
 function renderUsers() {
