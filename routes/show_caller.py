@@ -10,7 +10,8 @@ side of the stage. It shows what's on now against its planned length, what's nex
                                                   Backstage calls are here too: everyone sees the call
                                                   on the display; people who can give calls get a
                                                   Calls panel (?calls=1 opens it).
-* Undo  (/events/<id>/running-order/undo, POST) - take back the last Go or End.
+* Undo  (/events/<id>/running-order/undo, POST) - take back the last Go, Back, Skip, Go to, End
+                                                  or Clear times exactly (running_order.undo).
 
 Go, End and the polled state are the running order's own endpoints in routes/events.py, so the
 show caller and the Running order tab always agree. No lighting or sound cues here, on purpose.
@@ -85,7 +86,15 @@ def show(event_id):
 @manager_required
 def undo(event_id):
     event = Event.query.get_or_404(event_id)
-    if not undo_last(event_id):
+    expect = (request.get_json(silent=True) or {}).get('expect')
+    if expect and expect != running_order.undo_label(event_id):
+        # Another device did something since this screen offered Undo: don't undo theirs blind
+        raise ApiError('Not undone: the show has changed since. The screen has been brought up to date.',
+                       409, stale=True, **running_order.to_json(running_order.plan(event)))
+    what = running_order.undo(event_id)
+    if what is None:
+        what = 'the last Go or End' if undo_last(event_id) else None   # times recorded before Undo kept a history
+    if what is None:
         raise ApiError('Nothing to undo')
     db.session.commit()
-    return jsonify({'success': True, **running_order.to_json(running_order.plan(event))})
+    return jsonify({'success': True, 'undone': what, **running_order.to_json(running_order.plan(event))})

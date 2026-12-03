@@ -32,7 +32,7 @@
     ].join('');
     const addBtn = CFG.canManage && !c.gap_id
       ? `<button type="button" class="btn btn-ghost btn-sm co-addgap" data-co-add="${a.id}" title="Add a Changeover act before ${esc(c.to_title)}"><i class="fas fa-plus"></i>Add a changeover (${c.minutes} min)</button>` : '';
-    const hint = !c.gap_id ? `<span class="sw-chip plain" title="Suggested from how much changes">about ${c.minutes} min</span>` : '';
+    const hint = !c.gap_id ? `<span class="sw-chip plain" title="A suggestion from how much changes: it isn\u2019t in the plan until you add a changeover">suggest ~${c.minutes} min</span>` : '';
     return `<div class="co-box"><div class="co-head"><i class="fas fa-right-left"></i>
       <span>Changeover to <strong>${esc(c.to_title)}</strong>${from}</span>${hint}${addBtn}</div>${lines}</div>`;
   }

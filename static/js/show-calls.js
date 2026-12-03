@@ -24,6 +24,19 @@
     const h = Number(iso.slice(11, 13)), m = iso.slice(14, 16);
     return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`;
   }
+  // The time, with the day when it wasn't today ("yesterday 1:39 am", "Mon 1 Dec 7:02 pm"), so
+  // an old call never reads as one just given
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function when(iso) {
+    if (!iso) return '';
+    const day = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    const now = new Date(SWClock.now()), then = new Date(iso.slice(0, 10) + 'T12:00:00');
+    const yest = new Date(now); yest.setDate(now.getDate() - 1);
+    if (day(then) === day(now)) return clock(iso);
+    if (day(then) === day(yest)) return `yesterday ${clock(iso)}`;
+    return `${DAYS[then.getDay()]} ${then.getDate()} ${MONTHS[then.getMonth()]} ${clock(iso)}`;
+  }
   function mmss(ms) {
     const t = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(t / 60), s = t % 60;
     return `${m}:${String(s).padStart(2, '0')}`;
@@ -43,11 +56,9 @@
   }
 
   /* ---------------------------------------------------------------- the call banner */
-  function upNow() {                    // the call that's up, unless its time ran out since the last poll
-    const c = S && S.call;
-    if (!c) return null;
-    if (c.clear_at && parse(c.clear_at) <= SWClock.now()) return null;
-    return c;
+  function upNow() {                    // the newest call that's up, unless its time ran out since the last poll
+    const list = (S && (S.up || (S.call ? [S.call] : []))) || [];
+    return list.find((c) => !c.clear_at || parse(c.clear_at) > SWClock.now()) || null;
   }
   function drawBanner() {
     const c = upNow(), box = $('scCall');
@@ -55,7 +66,7 @@
     document.documentElement.classList.toggle('has-call', !!c);
     if (!c) { drawOnDisplay(null); return; }
     $('scCallText').textContent = c.message;
-    let meta = `${clock(c.sent_at)} · ${c.sent_by}`;
+    let meta = `${when(c.sent_at)} · ${c.sent_by}`;
     const bar = $('scCallBar');
     if (c.clear_at) {
       const left = parse(c.clear_at) - SWClock.now(), total = parse(c.clear_at) - parse(c.sent_at);
@@ -90,7 +101,7 @@
       const li = document.createElement('li');
       if (x.kind === 'clear') li.className = 'cleared';
       if (up && x.id === up.id) li.className = 'up';
-      const t = document.createElement('time'); t.className = 'num'; t.dateTime = x.sent_at; t.textContent = clock(x.sent_at);
+      const t = document.createElement('time'); t.className = 'num'; t.dateTime = x.sent_at; t.textContent = when(x.sent_at);
       const m = document.createElement('span'); m.className = 'msg';
       m.textContent = x.kind === 'clear' ? 'Screens cleared' : x.message;
       const w = document.createElement('span'); w.className = 'who'; w.textContent = x.sent_by;
@@ -101,10 +112,12 @@
 
   function apply(state, fresh) {
     S = state;
-    if (fresh && lastId !== null && S.last_id !== lastId && S.call) {
+    if (fresh && lastId !== null && S.last_id !== lastId && S.call && S.call.id === S.last_id) {
       const box = $('scCall');                                  // a new call: make it noticed
       box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
-      if (chime) ding();
+      if (chime) { ding(); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+      const a = $('scCallAnnounce');                            // read out once, not every second
+      if (a) { a.textContent = ''; setTimeout(() => { a.textContent = `Backstage call: ${S.call.message}`; }, 60); }
     }
     lastId = S.last_id;
     drawBanner();
@@ -121,6 +134,7 @@
     if (busy) return false;
     busy = true;
     const btns = document.querySelectorAll('#pane-calls button, #scCallClear');
+    const had = document.activeElement;
     btns.forEach((b) => { b.disabled = true; });
     try {
       const r = await call('POST', `/events/${CFG.eventId}/calls`, { kind, message, stay });
@@ -129,7 +143,11 @@
       note(kind === 'clear' ? 'Screens cleared' : `Sent: ${r.call.message}`, false);
       return true;
     } catch (e) { note(e.message, true); return false; }
-    finally { busy = false; btns.forEach((b) => { b.disabled = false; }); }
+    finally {
+      busy = false;
+      btns.forEach((b) => { b.disabled = false; });
+      if (had && had.isConnected && document.activeElement === document.body) had.focus();   // keep the keyboard's place
+    }
   }
   let noteTimer = null;
   function note(text, bad) {
@@ -166,16 +184,21 @@
       });
     } catch (e) { /* no audio */ }
   }
-  function setupDisplay() {
+  // Chime (and a buzz on phones) when a new call goes up: on the backstage display and the show
+  // screen alike, remembered per browser. A fixed label with aria-pressed saying whether it's on.
+  function setupChime() {
     const btn = $('scChime');
+    if (!btn) return;
     try { chime = localStorage.getItem('sw-backstage-chime') === '1'; } catch (e) { /* private mode */ }
-    const show = () => { btn.textContent = chime ? 'Chime on' : 'Chime off'; btn.setAttribute('aria-pressed', String(chime)); };
+    const show = () => { btn.textContent = 'Chime'; btn.setAttribute('aria-pressed', String(chime)); btn.title = chime ? 'Chime is on: tap to turn it off' : 'Chime is off: tap to chime (and buzz) on a new call'; };
     show();
     btn.addEventListener('click', () => {
       chime = !chime; show();
       try { localStorage.setItem('sw-backstage-chime', chime ? '1' : '0'); } catch (e) { /* private mode */ }
-      if (chime) ding();
+      if (chime) { ding(); if (navigator.vibrate) navigator.vibrate(150); }
     });
+  }
+  function setupDisplay() {
     // Nothing to press on a backstage TV: the corner buttons (and the pointer) fade when idle
     const corner = $('scCorner');
     let idle = null;
@@ -207,11 +230,20 @@
       showTab(all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].dataset.tab, true);
     });
 
+    setupChime();
     if (cfg.display) setupDisplay();
 
     if (cfg.canCall) {
-      document.querySelectorAll('#pane-calls button[data-call]').forEach((b) => b.addEventListener('click', () => send(b.dataset.call)));
-      $('scCallClear').addEventListener('click', () => send('clear'));
+      // Clearing takes every call off every screen: tap twice
+      const twice = (b, fn) => {
+        if (b.classList.contains('arm')) { clearTimeout(b._t); b.classList.remove('arm'); b.textContent = b._label; fn(); return; }
+        b._label = b.textContent; b.classList.add('arm'); b.textContent = 'Tap again to clear';
+        b._t = setTimeout(() => { b.classList.remove('arm'); b.textContent = b._label; }, 3000);
+      };
+      document.querySelectorAll('#pane-calls button[data-call]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.call === 'clear') twice(b, () => send('clear')); else send(b.dataset.call);
+      }));
+      $('scCallClear').addEventListener('click', () => twice($('scCallClear'), () => send('clear')));
       document.querySelectorAll('#pane-calls button[data-stay]').forEach((b) => b.addEventListener('click', () => {
         stay = Number(b.dataset.stay);
         document.querySelectorAll('#pane-calls button[data-stay]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));

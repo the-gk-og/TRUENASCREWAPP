@@ -68,9 +68,33 @@ def current_call(event: Event) -> BackstageCall | None:
             .order_by(BackstageCall.id.desc()).first())
 
 
+# A call that stays up "until cleared" still comes down by itself after this long, so a call given
+# at yesterday's show (or a run-through) never looks like it was just given.
+UNTIL_CLEARED_MAX = timedelta(hours=6)
+
+
 def on_screen(call: BackstageCall | None, now: datetime) -> bool:
-    """Is this (newest) call still up? Not a Clear, and not past the time it clears itself."""
-    return bool(call and call.kind != 'clear' and (call.clear_at is None or call.clear_at > now))
+    """Is this call still up? Not a Clear, not past the time it clears itself, and an "until
+    cleared" call no older than UNTIL_CLEARED_MAX."""
+    if not call or call.kind == 'clear':
+        return False
+    if call.clear_at is not None:
+        return call.clear_at > now
+    return call.sent_at > now - UNTIL_CLEARED_MAX
+
+
+def calls_up(event: Event, now: datetime) -> list[BackstageCall]:
+    """Every call still on the screens, newest first: back to the last Clear. A timed call goes on
+    top of an "until cleared" one, and when it clears itself the standing call shows again."""
+    up = []
+    for c in (BackstageCall.query.filter_by(event_id=event.id)
+              .filter(BackstageCall.sent_at > now - UNTIL_CLEARED_MAX - timedelta(hours=1))
+              .order_by(BackstageCall.id.desc()).limit(LOG_LIMIT).all()):
+        if c.kind == 'clear':
+            break
+        if on_screen(c, now):
+            up.append(c)
+    return up
 
 
 def state_for(event: Event, with_log: bool = True) -> dict:
@@ -78,13 +102,16 @@ def state_for(event: Event, with_log: bool = True) -> dict:
     call history, which every crew member can see."""
     now = datetime.now()
     latest = current_call(event)
+    up = calls_up(event, now)
     state = {
         'event': {'id': event.id, 'title': event.title},
         'now': now.isoformat(timespec='milliseconds'),
         'next': next_time(event, now),
-        # The screens only care about the newest row; 'clear' (or its time running out) blanks them.
         'last_id': latest.id if latest else 0,
-        'call': serialize_call(latest) if on_screen(latest, now) else None,
+        # The call on top, and the ones under it: the screens show the first one whose time hasn't
+        # run out, so a standing call comes back when a timed one on top of it clears itself.
+        'call': serialize_call(up[0]) if up else None,
+        'up': [serialize_call(c) for c in up],
     }
     if with_log:
         rows = (BackstageCall.query.filter_by(event_id=event.id)

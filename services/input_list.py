@@ -81,7 +81,7 @@ _NUM = r'(\d{1,2}|' + '|'.join(sorted(NUMBER_WORDS, key=len, reverse=True)) + r'
 # Things that come up in equipment lists but are not mixer inputs.
 _NOT_INPUTS = re.compile(
     r'\b(pedals?|stands?|music stands?|chairs?|stools?|tables?|cables?|leads?|monitors?|wedges?|'
-    r'lights?|lighting|projector|screen|rug|riser|stage|power|extension|batter(y|ies)|tuner|capo|'
+    r'lights?|lighting|projectors?|screens?|rugs?|risers?|rostra|staging|stage|power|extension|batter(y|ies)|tuner|capo|'
     r'sticks|strap|plectrum|picks?)\b', re.I)
 
 
@@ -113,6 +113,11 @@ class ActNeeds:
     needs: list[Need]
     performers: list[Performer]
     unknown: list[str]          # equipment lines (or parts) we couldn't place
+    everything: bool = False    # "All mics live": the act uses every channel
+
+
+# "All mics live", "All mics on", "Everything up", "All inputs": a finale that uses every channel
+_ALL_INPUTS = re.compile(r'\ball\s+(?:the\s+)?(?:mics?|microphones?|inputs?|channels?)\b|\beverything\s+(?:up|on|live)\b', re.I)
 
 
 # ── performers ──────────────────────────────────────────────────────────────
@@ -222,19 +227,21 @@ def _needs_for_part(part: str) -> list[Need] | None:
                             (extra_note or note).strip(), role=role))
         return out
 
+    # Furniture and staging that mention an instrument or the choir ("Choir risers", "Drum riser",
+    # "Keyboard stand", "Piano stool") are not inputs; "Mic stands" aren't either.
+    if re.search(r'\bmic(rophone)?s?\s+stands?\b', t) or (
+            _NOT_INPUTS.search(t) and not re.search(r'\bmics?\b|microphones?|\bdi\b', t)):
+        return []
+
     radio = re.search(r'radio|wireless|cordless|rf\b', t)
-    if re.search(r'headset|head ?mic|countryman|madonna', t):
+    if re.search(r'\bheadsets?\b|\bhead ?mics?\b|countryman|madonna', t):   # not "overhead mics"
         return make('headset', role='vocal')
     if re.search(r'lapel|lav(alier)?|tie ?clip', t):
         return make('lapel', role='vocal')
     if radio:
         return make('radio', role='vocal')
 
-    if re.search(r'drum ?kit|\bdrums?\b|\bkit\b', t) and not re.search(r'electric|e-?kit|electronic|pad', t):
-        return (make('kick', 1, role='drums') + make('snare', 1, role='drums')
-                + make('oh', 1, name='OH L', role='drums') + make('oh', 1, name='OH R', role='drums'))
-    if re.search(r'electronic drums|e-?kit|electric drums|drum pad|sample pad', t):
-        return make('keys', 1, name='E-drums', role='drums')
+    # One drum's mic ("Kick drum mic", "Snare mic") before the whole kit
     if re.search(r'\bkick|bass drum', t):
         return make('kick', role='drums')
     if re.search(r'snare', t):
@@ -243,6 +250,11 @@ def _needs_for_part(part: str) -> list[Need] | None:
         return make('hihat', role='drums')
     if re.search(r'\btoms?\b', t):
         return make('tom', role='drums')
+    if re.search(r'drum ?kit|\bdrums?\b|\bkit\b', t) and not re.search(r'electric|e-?kit|electronic|pad', t):
+        return (make('kick', 1, role='drums') + make('snare', 1, role='drums')
+                + make('oh', 1, name='OH L', role='drums') + make('oh', 1, name='OH R', role='drums'))
+    if re.search(r'electronic drums|e-?kit|electric drums|drum pad|sample pad', t):
+        return make('keys', 1, name='E-drums', role='drums')
     if re.search(r'cajon', t):
         return make('cajon', role='perc')
     if re.search(r'percussion|bongo|conga|djembe|tambourine|shaker', t):
@@ -302,6 +314,8 @@ def parse_equipment(text: str | None) -> tuple[list[Need], list[str]]:
     needs: list[Need] = []
     unknown: list[str] = []
     for line in _lines(text):
+        if _ALL_INPUTS.search(line):
+            continue                                    # see wants_everything()
         in_line: list[Need] = []
         for part in _split(line):
             got = _needs_for_part(part)
@@ -357,11 +371,16 @@ def _assign_performers(needs: list[Need], performers: list[Performer]) -> None:
                 need.performer = performers[0].name
 
 
+def wants_everything(equipment: str | None) -> bool:
+    """Does the equipment say the act uses every input ("All mics live")?"""
+    return any(_ALL_INPUTS.search(line) for line in _lines(equipment))
+
+
 def parse_act(performers: str | None, equipment: str | None) -> ActNeeds:
     people = parse_performers(performers)
     needs, unknown = parse_equipment(equipment)
     _assign_performers(needs, people)
-    return ActNeeds(needs, people, unknown)
+    return ActNeeds(needs, people, unknown, wants_everything(equipment))
 
 
 # ── merging acts into one channel list ──────────────────────────────────────
@@ -449,6 +468,10 @@ def suggest(acts) -> Suggestion:
             i = used.get(key, 0)
             used[key] = i + 1
             rows.append(Patch(start[key] + i, _base_name(need.name), need.performer))
+        if parsed.everything:                           # "All mics live": every channel, once each
+            have = {r.channel for r in rows}
+            rows += [Patch(ch.number, _base_name(ch.source)) for ch in channels if ch.number not in have]
+            rows.sort(key=lambda r: r.channel)
         patches[act_id] = rows
         if parsed.unknown:
             unknown[act_id] = parsed.unknown

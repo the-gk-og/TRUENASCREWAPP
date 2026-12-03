@@ -20,6 +20,19 @@ Live clock
 to, which is started too if it wasn't). ``stop`` ends everything; ``reset`` clears the actual
 times. Drift ("running 4 min late") compares the actual start of the row that is on now (or the
 last finish, once the show is over) with its planned time.
+
+Where the show is
+-----------------
+The *position* is the row on now, else the row that started last. **Next** is the first row after
+the position that hasn't run yet, so a jump forward (Go to) leaves the rows it passed over behind
+instead of replaying acts that already ran. **Skip** passes over the whole next act, songs and
+all. **Back** re-opens the row that ran before the one on now (keeping its real start time) and
+forgets the start of the one on now.
+
+Undo
+----
+Every Go, Back, Skip, End and Clear times first saves every row's times (``remember``), so Undo
+puts back exactly what that action changed (``undo``).
 """
 from __future__ import annotations
 
@@ -156,33 +169,112 @@ def plan(event) -> dict:
         else:
             drift = last['late']
     nxt = next_item_id(flat)
+    pos = _position(flat)
+    # Acts passed over without running (a Go to jumped past them): before the show's position
+    # while it runs, every act that never ran once it's finished.
+    finished = bool(started) and not live and nxt is None
+    skipped = [{'id': a['id'], 'title': a['title']} for i, a in enumerate(acts)
+               if not a['quiet'] and not a['started_at'] and not any(s['started_at'] for s in a['songs'])
+               and (finished or (pos is not None and flat.index(a) < pos))]
+    last_action = undo_label(event.id)
     return {
         'start': start, 'end': clock, 'total': _mins(start, clock), 'timed': timed, 'missing': missing,
         'acts': acts, 'count': len(acts), 'songs': sum(len(a['songs']) for a in acts),
         'current_id': current['id'] if current else None,
         'next_id': nxt,
+        'skip_id': skip_item_id(flat),
+        'back_id': back_item_id(flat),
+        'skipped': skipped,
+        'undo_what': last_action,
         'drift': drift,
-        'expected_end': clock + timedelta(minutes=drift) if drift is not None and timed else None,
+        'expected_end': _expected_end(acts, flat, drift, timed, clock) if drift is not None and timed else None,
         'started': bool(started), 'live': bool(live),
         'other_day': any(x['late'] is None for x in started),
-        'finished': bool(started) and not live and nxt is None,
+        'finished': finished,
     }
 
 
-def next_item_id(flat: list[dict]) -> int | None:
-    """What "Next" starts: the row after the one on now, or after the last one that ran."""
-    if not flat:
-        return None
-    last = None
-    for i, x in enumerate(flat):
-        if x['started_at']:
-            last = i
+def _expected_end(acts, flat, drift, timed, planned_end):
+    """When the show will end: the act on now runs to its planned length (or till now, if it's
+    over), then every act still to come at its planned length. Acts already run or passed over
+    don't count. Before the show (or between acts) it's the plan moved by the drift."""
+    pos = _position(flat)
+    live = [x for x in flat if x['live']]
+    if not live or pos is None:
+        return planned_end + timedelta(minutes=drift)
+    act = next((a for a in acts if a['id'] == (live[-1]['parent_id'] or live[-1]['id'])), None)
+    if act is None or act['length'] is None:
+        return planned_end + timedelta(minutes=drift)
+    t = act['started_at'] + timedelta(minutes=act['length'])
+    t = max(t, now().replace(microsecond=0))
+    i = acts.index(act)
+    for a in acts[i + 1:]:
+        if not a['started_at'] and a['length']:
+            t += timedelta(minutes=a['length'])
+    return t
+
+
+def _position(flat) -> int | None:
+    """Index of the row on now (the song, if one is on), else of the row that started last."""
     live = [i for i, x in enumerate(flat) if x['live']]
     if live:
-        last = live[-1]
-    if last is None:
-        return flat[0]['id']
-    return flat[last + 1]['id'] if last + 1 < len(flat) else None
+        return live[-1]
+    best = None
+    for i, x in enumerate(flat):
+        if x['started_at'] and (best is None or (x['started_at'], i) >= (flat[best]['started_at'], best)):
+            best = i
+    return best
+
+
+def _first_unplayed(flat, after: int) -> int | None:
+    for i in range(after + 1, len(flat)):
+        if not flat[i]['started_at']:
+            return i
+    return None
+
+
+def _next_index(flat) -> int | None:
+    if not flat:
+        return None
+    pos = _position(flat)
+    return _first_unplayed(flat, -1 if pos is None else pos)
+
+
+def next_item_id(flat: list[dict]) -> int | None:
+    """What "Next" starts: the first row after the one on now (or the last one that ran) that
+    hasn't run yet. Rows a Go to jumped past stay behind; nothing that ran is offered again."""
+    i = _next_index(flat)
+    return flat[i]['id'] if i is not None else None
+
+
+def skip_item_id(flat: list[dict]) -> int | None:
+    """What "Skip" starts: the row after Next, passing over a whole act (its songs too) when Next
+    is an act."""
+    i = _next_index(flat)
+    if i is None:
+        return None
+    end = i
+    if flat[i]['parent_id'] is None:
+        while end + 1 < len(flat) and flat[end + 1]['parent_id'] == flat[i]['id']:
+            end += 1
+    j = _first_unplayed(flat, end)
+    return flat[j]['id'] if j is not None else None
+
+
+def back_item_id(flat: list[dict]) -> int | None:
+    """What "Back" goes back to: the row that started most recently before the one on now (or,
+    with nothing on, the last row that ran, which Back starts again)."""
+    pos = _position(flat)
+    if pos is None:
+        return None
+    live = [i for i, x in enumerate(flat) if x['live']]
+    if not live:
+        return flat[pos]['id']
+    best = None
+    for i, x in enumerate(flat):
+        if i != pos and x['started_at'] and (best is None or (x['started_at'], i) > (flat[best]['started_at'], best)):
+            best = i
+    return flat[best]['id'] if best is not None else None
 
 
 def to_json(p: dict) -> dict:
@@ -206,8 +298,61 @@ def to_json(p: dict) -> dict:
 
 # ---------------------------------------------------------------- live clock
 
-def go(item: CrewRunItem, at: datetime | None = None) -> None:
+# ---------------------------------------------------------------- undo for the live clock
+
+UNDO_DEPTH = 30
+
+
+def _undo_key(event_id: int) -> str:
+    return f'event.run_undo.{event_id}'
+
+
+def _undo_stack(event_id: int) -> list:
+    from services.settings_service import get_setting
+    stack = get_setting(_undo_key(event_id), [])
+    return stack if isinstance(stack, list) else []
+
+
+def remember(event_id: int, what: str) -> None:
+    """Save every row's times before a live action, so Undo can put them back exactly."""
+    from services.settings_service import set_setting
+    times = {str(i.id): [_iso(i.started_at), _iso(i.ended_at)]
+             for i in CrewRunItem.query.filter_by(event_id=event_id).all()}
+    stack = (_undo_stack(event_id) + [{'what': what[:200], 'times': times}])[-UNDO_DEPTH:]
+    set_setting(_undo_key(event_id), stack)
+
+
+def undo_label(event_id: int) -> str | None:
+    """What Undo would take back ("Go: The Openers"), or None."""
+    stack = _undo_stack(event_id)
+    return stack[-1].get('what') if stack else None
+
+
+def undo(event_id: int) -> str | None:
+    """Take back the last live action: every row gets the times it had just before it. Rows
+    deleted since are left alone; rows added since had no times then and get none. Returns what
+    was undone, or None when there is nothing saved."""
+    from services.settings_service import set_setting
+    stack = _undo_stack(event_id)
+    if not stack:
+        return None
+    last = stack.pop()
+    times = last.get('times') or {}
+    for i in CrewRunItem.query.filter_by(event_id=event_id).all():
+        st, en = times.get(str(i.id), [None, None])
+        i.started_at, i.ended_at = _dt(st), _dt(en)
+    set_setting(_undo_key(event_id), stack)
+    return last.get('what') or 'the last change'
+
+
+def forget_undo(event_id: int) -> None:
+    from services.settings_service import set_setting
+    set_setting(_undo_key(event_id), [])
+
+
+def go(item: CrewRunItem, at: datetime | None = None, what: str | None = None) -> None:
     """Start this row now: whatever else is running ends, and a song's act starts with it."""
+    remember(item.event_id, what or f'Go: {item.title}')
     at = _second(at or now())
     keep = {item.id}
     if item.parent:
@@ -223,13 +368,43 @@ def go(item: CrewRunItem, at: datetime | None = None) -> None:
 
 def stop(event_id: int, at: datetime | None = None) -> None:
     at = _second(at or now())
-    for other in CrewRunItem.query.filter_by(event_id=event_id).filter(
-            CrewRunItem.started_at.isnot(None), CrewRunItem.ended_at.is_(None)).all():
+    running = CrewRunItem.query.filter_by(event_id=event_id).filter(
+        CrewRunItem.started_at.isnot(None), CrewRunItem.ended_at.is_(None)).all()
+    if running:
+        remember(event_id, 'End')
+    for other in running:
         other.ended_at = at
 
 
+def back(event_id: int) -> CrewRunItem | None:
+    """Go back one: the row that ran before the one on now is on again with its real start time,
+    and the row on now (and its act, if it came with it) goes back to not started. With nothing
+    on, the last row that ran is simply on again. Returns that row, or None."""
+    rows = sequence(event_id)
+    flat = [{'id': r.id, 'parent_id': r.parent_id if r.parent_id in {x.id for x in rows} else None,
+             'started_at': r.started_at, 'live': bool(r.started_at and not r.ended_at)} for r in rows]
+    target_id = back_item_id(flat)
+    if target_id is None:
+        return None
+    by_id = {r.id: r for r in rows}
+    target = by_id[target_id]
+    remember(event_id, f'Back: {target.title}')
+    keep = {target.id, target.parent_id}
+    for r in rows:
+        if r.id not in keep and r.started_at and not r.ended_at:
+            r.started_at = r.ended_at = None               # it hadn't really started
+    target.ended_at = None
+    if target.parent_id in by_id:
+        parent = by_id[target.parent_id]
+        parent.started_at, parent.ended_at = parent.started_at or target.started_at, None
+    return target
+
+
 def reset(event_id: int) -> None:
-    for i in CrewRunItem.query.filter_by(event_id=event_id).all():
+    rows = CrewRunItem.query.filter_by(event_id=event_id).all()
+    if any(i.started_at or i.ended_at for i in rows):
+        remember(event_id, 'Clear times')
+    for i in rows:
         i.started_at = i.ended_at = None
 
 

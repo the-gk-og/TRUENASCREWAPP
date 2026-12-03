@@ -150,7 +150,7 @@
   .sc-keys dt { margin:0; } .sc-keys dd { margin:0; color:var(--muted); white-space:nowrap; }
   .sc-keys kbd { display:inline-block; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:.05rem .4rem; font:inherit; font-size:.85em; background:var(--panel2); }
   .sc-keys p { margin:.7rem 0 0; color:var(--muted); font-size:.85rem; }
-  .sc-msg { position:fixed; left:50%; bottom:calc(clamp(64px,12vh,104px) + 2rem); transform:translateX(-50%); background:var(--bad); color:#fff;
+  .sc-msg { position:fixed; left:50%; bottom:calc(clamp(64px,12vh,104px) + 6.5rem); transform:translateX(-50%); background:var(--bad); color:#fff;
     padding:.6rem 1.1rem; border-radius:10px; font-weight:650; font-size:1.1rem; max-width:90vw; z-index:6; }
 
   /* Lines never squash into each other: the title, song and timer keep their size, and the
@@ -200,6 +200,32 @@
   .sc-corner.idle { opacity:0; pointer-events:none; }
   .is-display.idle-cursor, .is-display.idle-cursor * { cursor:none; }
 
+  /* ---- show night: header tools, the change toast, a Go that didn't get through */
+  .sc-sr { position:absolute !important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .sc-stale { background:var(--warn); color:#1a1200; padding:.35rem .8rem; border-radius:999px; font-size:clamp(.95rem,1.6vw,1.2rem); }
+  .sc-headtools { display:flex; gap:.4rem; flex:none; }
+  .sc-headtools .sc-btn { min-width:0; min-height:44px; font-size:1rem; font-weight:650; border-radius:12px; padding:.2rem .8rem; }
+  .sc-headtools .sc-btn[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .sc-skipped { color:var(--warn); font-weight:700; font-size:clamp(.95rem,1.6vw,1.2rem); }
+  .sc-toast { position:fixed; left:50%; bottom:calc(clamp(64px,12vh,104px) + 2rem); transform:translateX(-50%); z-index:6;
+    display:flex; align-items:center; gap:1rem; background:var(--panel); color:var(--fg); border:1px solid var(--line);
+    border-radius:14px; padding:.5rem .6rem .5rem 1.1rem; box-shadow:0 8px 30px rgba(0,0,0,.4); max-width:min(92vw,640px); font-weight:650; font-size:1.05rem; }
+  .sc-toast span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .sc-toast button { min-height:44px; border:0; border-radius:10px; background:var(--accent); color:var(--on-accent); font-weight:800; padding:.2rem 1rem; flex:none; }
+  .sc-pending { flex:none; display:flex; align-items:center; gap:.8rem; flex-wrap:wrap; background:var(--bad); color:#fff;
+    border-radius:var(--r); padding:.6rem .8rem .6rem 1.1rem; font-weight:750; font-size:clamp(1rem,1.8vw,1.3rem); }
+  .sc-pending span { flex:1; min-width:12rem; }
+  .sc-pending button { min-height:48px; border-radius:12px; font-weight:800; padding:.2rem 1rem; border:2px solid #fff; background:#fff; color:var(--bad); }
+  .sc-pending button + button { background:transparent; color:#fff; }
+  .sc-msg.info { background:var(--panel2); color:var(--fg); border:1px solid var(--line); }
+  /* Back / Skip sit apart from Go, with a gap a sliding thumb won't cross */
+  .is-caller .sc-bottom { gap:.7rem; }
+  .sc-nav.left { margin-right:clamp(1rem,3vw,2.4rem); }
+  .sc-nav.right { margin-left:clamp(.4rem,1.5vw,1rem); }
+  .sc-btn.arm, .sc-nav .sc-btn.arm { background:var(--bad); color:#fff; border-color:var(--bad); }
+  #scCorner:focus-within { opacity:1; pointer-events:auto; }
+  .sc-call-clear.arm, .sc-clearall.arm { background:var(--bad); color:#fff; border-color:var(--bad); }
+
   /* ---- portrait / phones: stack and scroll rather than crush */
   @media (max-width: 760px), (orientation: portrait) {
     body { overflow:auto; height:auto; min-height:100dvh; }
@@ -207,10 +233,22 @@
     .sc-now { min-height:42vh; }
     .sc-side { min-height:50vh; }
     .sc-finish { display:none; }
+    .sc-top { flex-wrap:wrap; }
+    .sc-headtools { order:5; flex-basis:100%; }
+    .sc-headtools .sc-btn { flex:1; white-space:nowrap; font-size:.85rem; padding:.2rem .4rem; }
+    /* a new call can't land above the fold unseen: the banner stays pinned while you scroll */
+    .sc-call { position:sticky; top:0; z-index:4; box-shadow:0 6px 18px rgba(0,0,0,.35); }
+    .sc-nav.left, .sc-nav.right { margin:0; }
+    /* phones: Go across the top, then Back, Skip, Go to, Undo, End in one row below a clear gap */
+    .is-caller .sc-bottom { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:.4rem; }
+    .is-caller .sc-bottom .sc-go { grid-column:1 / -1; margin-bottom:.8rem; order:-1; }
+    .is-caller .sc-bottom .sc-nav { display:contents; }
+    .is-caller .sc-bottom .sc-btn { min-width:0; min-height:52px; font-size:.92rem; padding:.2rem .3rem; line-height:1.1; }
+    .is-caller .sc-bottom .sc-viewonly { grid-column:1 / -1; }
     .sc-bottom { position:sticky; bottom:0; background:var(--bg); padding:.6rem 0 0; flex-wrap:wrap; }
     .sc-go { flex-basis:100%; }
     .sc-btn { flex:1; min-height:56px; }
-    .sc-tools, .sc-nav { flex-direction:row; flex-basis:100%; }
+    .sc-nav { flex-direction:row; flex-basis:100%; }
     .sc-nav .sc-btn { min-height:52px; }
     .sc-tools .sc-btn { min-height:44px; }
   }
@@ -223,32 +261,50 @@
 <header class="sc-top">
   {% if not display %}<a class="sc-back" href="{{ url_for('events.event_detail', id=event.id) }}#run" title="Back to the event" aria-label="Back to the event">&#x2715;</a>{% endif %}
   <div class="sc-event">{{ event.title }}{% if display %}<small>Backstage</small>{% endif %}</div>
-  <span class="sc-stale" id="scStale" hidden>Reconnecting…</span>
+  <span class="sc-stale" id="scStale" role="status" hidden>Reconnecting…</span>
   <span class="sc-finish" id="scFinish"></span>
   <span class="sc-drift" id="scDrift" hidden></span>
   <span class="sc-clock num" id="scClock">--:--</span>
+  {% if not display %}
+  <div class="sc-headtools">
+    <button class="sc-btn" id="scChime" type="button" aria-pressed="false" title="Chime and vibrate when a new call goes up">Chime</button>
+    <button class="sc-btn" id="scTheme" type="button" title="Switch light / dark">Light screen</button>
+    <button class="sc-btn" id="scFs" type="button" title="Full screen (F)">Full screen</button>
+    <button class="sc-btn" id="scKeys" type="button" title="Keyboard shortcuts (?)" aria-controls="scKeysBox">Keys</button>
+  </div>
+  {% endif %}
 </header>
+<div class="sc-sr" id="scAnnounce" aria-live="polite" aria-atomic="true"></div>
+<div class="sc-sr" id="scCallAnnounce" role="alert" aria-atomic="true"></div>
+{% if can_manage %}
+<div class="sc-pending" id="scPending" hidden>
+  <span id="scPendingText"></span>
+  <button type="button" id="scPendingRetry">Try again</button>
+  <button type="button" id="scPendingClose">Dismiss</button>
+</div>
+{% endif %}
 
-<div class="sc-call" id="scCall" role="status" aria-live="assertive" aria-atomic="true" hidden>
+<div class="sc-call" id="scCall" hidden>
   <span class="sc-call-icon" aria-hidden="true">&#x1F4E3;</span>
   <div class="sc-call-body">
     <div class="sc-call-text" id="scCallText"></div>
-    <div class="sc-call-meta num" id="scCallMeta"></div>
+    <div class="sc-call-meta num" id="scCallMeta" aria-hidden="true"></div>
   </div>
   {% if can_call %}<button class="sc-call-clear" id="scCallClear" type="button" title="Take this call off every screen now">Clear</button>{% endif %}
   <i class="sc-call-bar" id="scCallBar" aria-hidden="true"></i>
 </div>
 
 <main class="sc-main">
-  <section class="sc-card sc-now" id="scNow" aria-live="polite">
-    <div class="sc-label" id="scNowLabel">On now</div>
+  <section class="sc-card sc-now" id="scNow" aria-labelledby="scNowLabel">
+    <h2 class="sc-label" id="scNowLabel" style="margin:0">On now</h2>
     <div class="sc-title" id="scNowTitle"></div>
+    <div class="sc-skipped" id="scSkipped" hidden></div>
     <div class="sc-song" id="scNowSong" hidden></div>
     <div class="sc-who" id="scNowWho" hidden></div>
     <div class="sc-needs" id="scNowNeeds" hidden></div>
     <div class="sc-timer">
-      <div class="sc-left num" id="scLeft"></div>
-      <div class="sc-elapsed num" id="scElapsed"></div>
+      <div class="sc-left num" id="scLeft" aria-hidden="true"></div>
+      <div class="sc-elapsed num" id="scElapsed" aria-hidden="true"></div>
     </div>
     <div class="sc-bar" id="scBar" hidden><i></i></div>
   </section>
@@ -294,7 +350,7 @@
 {% if display %}
 <div class="sc-corner" id="scCorner">
   <button class="sc-btn" id="scChime" type="button" aria-pressed="false">Chime off</button>
-  <button class="sc-btn" id="scTheme" type="button">Light</button>
+  <button class="sc-btn" id="scTheme" type="button">Light screen</button>
   <button class="sc-btn" id="scFs" type="button">Full screen</button>
   <button class="sc-btn" id="scKeys" type="button" hidden>Keys</button>
 </div>
@@ -302,37 +358,38 @@
 {% else %}
 <footer class="sc-bottom">
   {% if can_manage %}
-  <div class="sc-nav">
-    <button class="sc-btn sc-step" id="scBack" type="button" aria-label="Back"><span aria-hidden="true">&#x25C0;</span> Back</button>
-    <button class="sc-btn sc-step" id="scSkip" type="button" aria-label="Skip the next item">Skip <span aria-hidden="true">&#x25B6;</span></button>
+  <div class="sc-nav left">
+    <button class="sc-btn sc-step" id="scBack" type="button"><span aria-hidden="true">&#x25C0;</span> Back</button>
+    <button class="sc-btn sc-step" id="scSkip" type="button">Skip <span aria-hidden="true">&#x25B6;</span></button>
   </div>
   <button class="sc-go" id="scGo" type="button" title="Start the next item (Space, Enter, → or Page Down)"><span>Go</span></button>
-  <div class="sc-nav">
+  <div class="sc-nav right">
     <button class="sc-btn" id="scGoto" type="button" title="Jump to any act or song (G)" aria-haspopup="dialog" aria-controls="scGotoBox">Go to…</button>
-    <button class="sc-btn" id="scUndo" type="button" title="Take back the last Go or End (U)">Undo</button>
+    <button class="sc-btn" id="scUndo" type="button" title="Take back the last change (U, twice)">Undo</button>
   </div>
   <button class="sc-btn" id="scEnd" type="button" title="End what's on now (E, twice)">End</button>
   {% else %}
   <div class="sc-viewonly">View only · follows the show as it's called</div>
   {% endif %}
-  <div class="sc-tools">
-    <button class="sc-btn" id="scTheme" type="button" title="Switch light / dark">Light</button>
-    <button class="sc-btn" id="scFs" type="button" title="Full screen (F)">Full screen</button>
-    <button class="sc-btn" id="scKeys" type="button" title="Keyboard shortcuts (?)" aria-controls="scKeysBox">Keys</button>
-  </div>
 </footer>
+{% if can_manage %}
+<div class="sc-toast" id="scToast" hidden>
+  <span id="scToastText"></span>
+  <button type="button" id="scToastUndo">Undo</button>
+</div>
+{% endif %}
 <div class="sc-keys" id="scKeysBox" role="note" aria-label="Keyboard shortcuts" hidden>
   <dl>
     {% if can_manage %}<dt><kbd>Space</kbd> <kbd>Enter</kbd> <kbd>→</kbd> <kbd>Page Down</kbd></dt><dd>Go</dd>
-    <dt><kbd>←</kbd> <kbd>Page Up</kbd></dt><dd>Back</dd>
-    <dt><kbd>S</kbd></dt><dd>Skip the next item</dd>
+    <dt><kbd>←</kbd> <kbd>Page Up</kbd> twice</dt><dd>Back</dd>
+    <dt><kbd>S</kbd> <kbd>S</kbd></dt><dd>Skip the next act</dd>
     <dt><kbd>G</kbd></dt><dd>Go to an act or song</dd>
-    <dt><kbd>U</kbd></dt><dd>Undo</dd>
+    <dt><kbd>U</kbd> <kbd>U</kbd></dt><dd>Undo</dd>
     <dt><kbd>E</kbd> <kbd>E</kbd></dt><dd>End (press twice)</dd>{% endif %}
     <dt><kbd>N</kbd>{% if can_call %} <kbd>C</kbd>{% endif %} <kbd>H</kbd></dt><dd>Up next{% if can_call %} / Calls{% endif %} / History</dd>
     <dt><kbd>F</kbd></dt><dd>Full screen</dd>
   </dl>
-  {% if can_manage %}<p>A USB foot pedal or presentation clicker works too: they send Page Down or →, even while the Calls tab is open.</p>{% endif %}
+  {% if can_manage %}<p>A USB foot pedal or presentation clicker works too: they send Page Down or →, even while the Calls tab is open. Space and Enter only mean Go when no button has focus.</p>{% endif %}
 </div>
 {% endif %}
 <div class="sc-msg" id="scMsg" role="alert" hidden></div>
