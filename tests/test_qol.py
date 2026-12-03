@@ -164,3 +164,16 @@ def test_consumables_minus_one_then_undo(app, admin, alice):
     assert "action: { label: 'Undo'" in page and '/consumables/movement/' in page
     detail = alice.get(f'/consumables/{cid}').get_data(as_text=True)
     assert 'swConsUndo:' in detail
+
+
+def test_match_names_surname_first_notes_and_initials():
+    people = [P('jonah', 'Jonah Okafor'), P('ravi', 'Ravi Singh'), P('bea', 'Bea Nguyen'),
+              P('callum', 'Callum Morris'), P('mina', 'Mina Park'), P('tessa1', 'Tessa Lee'),
+              P('tessa2', 'Tessa Lim')]
+    res = {r['input']: r for r in match_names('okafor, jonah\nravi singh (lx)\nBea N.\nCallum\nTessa\nMina, Ravi', people)}
+    assert res['jonah okafor']['status'] == 'matched'                      # one person, not two
+    assert res['ravi singh']['status'] == 'matched'                        # note in brackets dropped
+    assert res['Bea N']['status'] == 'ambiguous' and [u.username for u in res['Bea N']['users']] == ['bea']
+    assert res['Callum']['status'] == 'matched'                            # only one Callum
+    assert res['Tessa']['status'] == 'ambiguous' and len(res['Tessa']['users']) == 2
+    assert res['Mina']['status'] == 'matched'                              # an ordinary comma list still splits

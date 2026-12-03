@@ -190,8 +190,9 @@ def _split_date_time(v):
     return None, _parse_time_str(s.zfill(4) if re.fullmatch(r'\d{3,4}', s) else s)
 
 
-def _when(date_cell, time_cell, event: Event) -> datetime:
-    """Combine the Date and Time cells.  A missing date means the day the event starts."""
+def _when(date_cell, time_cell, event: Event) -> tuple[datetime, bool]:
+    """Combine the Date and Time cells.  A missing date means the day the event starts.
+    Returns (when, True if the day was guessed because the row had no date)."""
     def split(cell, label):
         try:
             return _split_date_time(cell)
@@ -211,8 +212,8 @@ def _when(date_cell, time_cell, event: Event) -> datetime:
         # Overnight events: 00:30 on a 6pm-2am event belongs to the next morning.
         if dt < event.event_date and dt + timedelta(days=1) <= event_end(event):
             dt += timedelta(days=1)
-        return dt
-    return datetime.combine(day, when)
+        return dt, True
+    return datetime.combine(day, when), False
 
 
 # ---------------------------------------------------------------------------
@@ -255,44 +256,150 @@ def _read_xlsx(data: bytes, kind: str) -> list[list]:
                                                        'run sheet', 'runsheet', 'run')]
         ordered = preferred + [n for n in names if n not in preferred and _norm(n) != 'instructions']
         for name in ordered or names:
+            ws = wb[name]
             rows = []
-            for i, row in enumerate(wb[name].iter_rows(values_only=True)):
+            for i, row in enumerate(ws.iter_rows(min_row=1, min_col=1, values_only=True)):
                 if i >= MAX_SCAN_ROWS:
                     break
                 rows.append(list(row))
             if _find_header(kind, rows)[0] is not None:
+                _fill_merged(rows, _merged_ranges(data, getattr(ws, '_worksheet_path', None)))
                 return rows
         raise ApiError(_no_header_message(kind))
     finally:
         wb.close()
 
 
+_MERGE_REF = re.compile(rb'<(?:\w+:)?mergeCell\s+ref="([A-Z]{1,3})(\d{1,7}):([A-Z]{1,3})(\d{1,7})"')
+
+
+def _col_index(letters: bytes) -> int:
+    n = 0
+    for ch in letters:
+        n = n * 26 + (ch - 64)
+    return n - 1
+
+
+def _merged_ranges(data: bytes, sheet_path) -> list[tuple[int, int, int, int]]:
+    """Merged ranges of one sheet as 0-based (first row, first col, last row, last col).
+    read_only workbooks don't load them, so they are read from the sheet's XML (a simple,
+    linear pattern over a file whose size is already capped)."""
+    if not sheet_path:
+        return []
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            xml = z.read(sheet_path.lstrip('/'))
+    except (KeyError, zipfile.BadZipFile):
+        return []
+    out = []
+    for m in _MERGE_REF.finditer(xml):
+        c1, r1, c2, r2 = _col_index(m.group(1)), int(m.group(2)) - 1, _col_index(m.group(3)), int(m.group(4)) - 1
+        out.append((r1, c1, r2, c2))
+    return out
+
+
+def _fill_merged(rows: list[list], ranges) -> None:
+    """A cell merged down several rows (a Day cell covering the matinee's items) belongs to every
+    row it covers: copy its value into each covered cell.  Merges within a single row (a section
+    heading spread across the table) are left as they are."""
+    for r1, c1, r2, c2 in ranges:
+        if r2 <= r1 or r1 >= len(rows):
+            continue
+        top = rows[r1][c1] if c1 < len(rows[r1]) else None
+        for r in range(r1, min(r2, len(rows) - 1) + 1):
+            row = rows[r]
+            if c2 >= len(row):
+                row.extend([None] * (c2 + 1 - len(row)))
+            for c in range(c1, c2 + 1):
+                row[c] = top
+
+
+MAX_DOCX_XML = 10 * 1024 * 1024     # word/document.xml; a real schedule is a few hundred KB
+
+
+_W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+
+
+def _docx_tables(xml: bytes) -> list[list[list[str]]]:
+    """Every top-level table in word/document.xml as rows of cell text, read with an XML parser
+    (linear time, no entity expansion: a DOCTYPE is refused before parsing).
+
+    * a cell's paragraphs are joined with line breaks; w:tab is a space, w:br a line break
+    * w:gridSpan (a cell spread across columns) pads the row so later cells stay in their column
+    * w:vMerge (a cell merged down rows): the continuing cells take the text of the cell above"""
+    import xml.etree.ElementTree as ET
+    if b'<!DOCTYPE' in xml[:4096].upper() or b'<!ENTITY' in xml.upper():
+        raise ApiError("That document couldn't be read. Save it again from Word as .docx and try again.")
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        raise ApiError("That document couldn't be read. Save it again from Word as .docx and try again.")
+
+    def para_text(p) -> str:
+        out = []
+        for node in p.iter():
+            if node.tag == _W + 't':
+                out.append(node.text or '')
+            elif node.tag == _W + 'tab':
+                out.append(' ')
+            elif node.tag in (_W + 'br', _W + 'cr'):
+                out.append('\n')
+        return ''.join(out).strip()
+
+    def cell_text(tc) -> str:
+        return '\n'.join(t for t in (para_text(p) for p in tc.iter(_W + 'p')) if t)
+
+    tables = []
+    body = root.find(_W + 'body')
+    for tbl in (body.iter(_W + 'tbl') if body is not None else []):
+        rows, above = [], {}
+        for tr in tbl.findall(_W + 'tr'):
+            row, col = [], 0
+            for tc in tr.findall(_W + 'tc'):
+                pr = tc.find(_W + 'tcPr')
+                span, vmerge = 1, None
+                if pr is not None:
+                    gs = pr.find(_W + 'gridSpan')
+                    if gs is not None:
+                        try:
+                            span = max(1, min(int(gs.get(_W + 'val') or 1), 50))
+                        except ValueError:
+                            span = 1
+                    vm = pr.find(_W + 'vMerge')
+                    if vm is not None:
+                        vmerge = vm.get(_W + 'val') or 'continue'
+                text = above.get(col, '') if vmerge == 'continue' else cell_text(tc)
+                row.append(text)
+                above[col] = text
+                row.extend([''] * (span - 1))
+                col += span
+            rows.append(row)
+            if len(rows) >= MAX_SCAN_ROWS:
+                break
+        tables.append(rows)
+    return tables
+
+
 def _read_docx(data: bytes, kind: str) -> list[list]:
-    """The first table in a Word document that has a header row we recognise, as rows of cells
-    (a cell's paragraphs joined by line breaks). Read straight from the XML: no macros, no network."""
-    import html as _html
+    """The first table in a Word document that has a header row we recognise, as rows of cells.
+    Read straight from the XML: no macros, no network."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             if sum(i.file_size for i in z.infolist()) > 60 * 1024 * 1024:
                 raise ApiError('That document is too large to import')
-            xml = z.read('word/document.xml').decode('utf-8', errors='replace')
+            info = z.getinfo('word/document.xml')
+            if info.file_size > MAX_DOCX_XML:
+                raise ApiError('That document is too large to import. Copy the table into a new document '
+                               '(or a spreadsheet) and try again.')
+            xml = z.read(info)
     except (zipfile.BadZipFile, KeyError):
         raise ApiError("That doesn't look like a Word .docx file. Save it as .docx (or as a spreadsheet) and try again.")
 
-    def cell_text(tc: str) -> str:
-        out = []
-        for p in re.findall(r'<w:p[ >].*?</w:p>|<w:p/>', tc, re.S):
-            p = re.sub(r'<w:(?:tab|br|cr)\b[^>]*/>', lambda m: '\n' if 'tab' not in m.group(0) else ' ', p)
-            p = re.sub(r'<w:t(?:\s[^>]*)?>([^<]*)</w:t>|<[^>]+>', lambda m: m.group(1) or ('\n' if m.group(0) == '\n' else ''), p)
-            out.append(_html.unescape(p).strip())
-        return '\n'.join(x for x in out if x)
-
-    for tbl in re.findall(r'<w:tbl>.*?</w:tbl>', xml, re.S):
-        rows = [[cell_text(tc) for tc in re.findall(r'<w:tc>.*?</w:tc>', tr, re.S)]
-                for tr in re.findall(r'<w:tr[ >].*?</w:tr>', tbl, re.S)][:MAX_SCAN_ROWS]
+    tables = _docx_tables(xml)
+    for rows in tables:
         if _find_header(kind, rows)[0] is not None:
             return rows
-    raise ApiError(_no_header_message(kind) if '<w:tbl>' in xml
+    raise ApiError(_no_header_message(kind) if tables
                    else 'That document has no table in it. Put the list in a table (or a spreadsheet) and try again.')
 
 
@@ -440,13 +547,16 @@ def _tidy_words(text: str) -> str:
 
 
 def _duration_text(v) -> str:
-    """A length: "3.23" (or the number 3.23 Excel made of it) means 3 min 23 s."""
+    """A length in minutes.  Two digits after the point are minutes.seconds, the way people type
+    song lengths ("3.23" = 3 min 23 s).  One digit is a decimal ("1.5" = 1 min 30 s, "0.5" = 30 s)."""
     if isinstance(v, float) and not v.is_integer():
         v = f'{v:.2f}'.rstrip('0') if v < 1000 else str(v)
     s = _text(v)
     m = re.fullmatch(r'(\d{1,3})\.(\d{1,2})', s)
-    if m and int(m.group(2).ljust(2, '0')) < 60:
-        return f'{m.group(1)}:{m.group(2).ljust(2, "0")}'
+    if m and len(m.group(2)) == 2 and int(m.group(2)) < 60:
+        return f'{m.group(1)}:{m.group(2)}'
+    if m and len(m.group(2)) == 1:
+        return f'{m.group(1)}:{int(m.group(2)) * 6:02d}'
     return s
 
 
@@ -460,9 +570,11 @@ def _act_lines(title: str) -> list[str]:
 
 
 def _build(kind: str, rows: list[list], event: Event):
-    """Return (records, problems).  records are payload dicts ready for the models."""
+    """Return (records, problems, guessed).  records are payload dicts ready for the models;
+    guessed lists schedule rows with no date that were put on the event's first day, when that
+    may be wrong (the event runs over several days, or other rows have dates)."""
     h_idx, cols = _find_header(kind, rows)
-    records, problems = [], []
+    records, problems, no_date = [], [], []
     for offset, row in enumerate(rows[h_idx + 1:], start=h_idx + 2):    # 1-based sheet row number
         if _is_blank(row):
             continue
@@ -476,7 +588,9 @@ def _build(kind: str, rows: list[list], event: Event):
                 title = title or rest
                 if not title:
                     raise ApiError('Title is required')
-                when = _when(_cell(row, cols, 'date'), start, event)
+                when, defaulted = _when(_cell(row, cols, 'date'), start, event)
+                if defaulted:
+                    no_date.append({'row': offset, 'title': title[:100], 'when': when.isoformat(timespec='minutes')})
                 desc = _text(_cell(row, cols, 'description'))
                 if until is not None:
                     desc = f'Until {_clock(until)}' + (f'\n{desc}' if desc else '')
@@ -511,7 +625,10 @@ def _build(kind: str, rows: list[list], event: Event):
         records += [{**_run_payload({'title': t}), '_song': True} for t in songs]
         if len(records) > MAX_IMPORT_ROWS:
             raise ApiError(f'Too many rows - the limit is {MAX_IMPORT_ROWS} per import')
-    return records, problems
+    dated = kind == 'schedule' and len(no_date) < sum(1 for r in records)
+    multi_day = event_end(event).date() > event.event_date.date()
+    guessed = no_date if (no_date and (dated or multi_day)) else []
+    return records, problems, guessed
 
 
 @event_io_bp.route('/events/<int:event_id>/io/import/<kind>', methods=['POST'])
@@ -525,14 +642,17 @@ def import_rows(event_id, kind):
     if mode not in ('append', 'replace'):
         raise ApiError('Mode must be "append" or "replace"')
 
+    skip_bad = request.form.get('skip_bad') in ('1', 'true')
     rows = _read_upload(kind)
-    records, problems = _build(kind, rows, event)
-    if problems:
+    records, problems, guessed = _build(kind, rows, event)
+    if problems and not (skip_bad and records):
         shown = problems[:MAX_PROBLEMS_SHOWN]
         n = len(problems)
         raise ApiError(f'Nothing was imported - {n} {"row has a problem" if n == 1 else "rows have problems"}. '
-                       f'Fix {"it" if n == 1 else "them"} in the file and try again.',
-                       422, problems=shown, more=max(0, n - len(shown)))
+                       f'Fix {"it" if n == 1 else "them"} in the file, or import the other rows without '
+                       f'{"it" if n == 1 else "them"}.',
+                       422, problems=shown, more=max(0, n - len(shown)), can_skip=bool(records),
+                       good_rows=len(records))
     if not records:
         raise ApiError('No rows to import. Add your items under the header row '
                        '(rows marked "(example)" are ignored).')
@@ -561,7 +681,9 @@ def import_rows(event_id, kind):
             db.session.add(act)
             db.session.flush()
     db.session.commit()
-    return jsonify({'success': True, 'imported': len(records), 'replaced': replaced})
+    return jsonify({'success': True, 'imported': len(records), 'replaced': replaced,
+                    'skipped_rows': problems[:MAX_PROBLEMS_SHOWN] if skip_bad else [],
+                    'no_date': guessed[:MAX_PROBLEMS_SHOWN]})
 
 
 # ---------------------------------------------------------------------------
@@ -688,7 +810,7 @@ def _xlsx(kind: str, event: Event, rows: list[list], *, template: bool) -> io.By
             ]
         lines += ['',
                   'Rows whose title ends with "(example)" are ignored, so you can leave the examples in or delete them.',
-                  'Column headings must stay in row 1.  Import accepts .xlsx and .csv.']
+                  'Column headings must stay in row 1.  Import accepts .xlsx, .csv and a table in a Word .docx.']
         for i, line in enumerate(lines, start=1):
             c = ins.cell(row=i, column=1, value=line)
             c.alignment = Alignment(wrap_text=True)

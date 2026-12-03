@@ -56,4 +56,17 @@
 
 .rs-hours { font-size:.72rem; }
 .rs-empty-row { padding:2rem; text-align:center; color:var(--text-muted); grid-column:1 / -1; }
+/* Laptops (1280-1440 wide): the whole week fits without sideways scrolling, weekend included. */
+@media (min-width:701px) and (max-width:1500px) {
+  .rs-grid { grid-template-columns:150px repeat(var(--cols,7), minmax(112px,1fr)); }
+  .rs-person { gap:.45rem; padding:.5rem .55rem; }
+  .rs-avatar { width:28px; height:28px; font-size:.72rem; }
+  .rs-shift { font-size:.72rem; padding:.25rem .35rem; }
+}
+/* Short screens (768 tall): the grid gets most of the screen, so more than five people show. */
+@media (min-width:701px) and (max-height:900px) {
+  .rs-wrap { max-height:calc(100vh - 150px); }
+  .rs-cell { min-height:50px; }
+  .rs-person { padding-top:.35rem; padding-bottom:.35rem; }
+}
 @media (max-width:700px) { .rs-grid { grid-template-columns:120px repeat(var(--cols,7), minmax(135px,1fr)); } .rs-avatar { display:none; } .rs-wrap { max-height:calc(100vh - 240px); } }

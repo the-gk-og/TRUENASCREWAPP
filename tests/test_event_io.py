@@ -188,7 +188,8 @@ def test_replace_vs_append(app, admin):
     with app.app_context():
         assert [t for _, t, _ in sched()] == ['A', 'B', 'C']
     r = do_import(admin, 'schedule', csv_file('Time,Title\n12:00,D\n'), mode='replace')
-    assert r.get_json() == {'success': True, 'imported': 1, 'replaced': 3}
+    j = r.get_json()
+    assert (j['success'], j['imported'], j['replaced'], j['skipped_rows']) == (True, 1, 3, [])
     with app.app_context():
         assert [t for _, t, _ in sched()] == ['D']
     assert do_import(admin, 'schedule', csv_file('Time,Title\n12:00,D\n'), mode='nuke').status_code == 400
@@ -440,7 +441,9 @@ def test_time_ranges_and_lengths():
     assert _time_range('2:30pm to 3pm')[:2] == (time(14, 30), time(15, 0))
     assert _time_range('12:45pm onwards for warm-ups') == ('12:45pm', None, 'Warm-ups')
     assert _time_range('18:00') == ('18:00', None, '')
-    assert [_duration_text(v) for v in ('3.23', 3.3, 4.01, '4', '40 min', 8.35)] == ['3:23', '3:30', '4:01', '4', '40 min', '8:35']
+    # two digits after the point are seconds; one digit is a decimal minute (qc/organiser.md #7)
+    assert [_duration_text(v) for v in ('3.23', 3.3, 4.01, '4', '40 min', 8.35, 1.5, 0.5, '2.5')] == \
+        ['3:23', '3:18', '4:01', '4', '40 min', '8:35', '1:30', '0:30', '2:30']
 
 
 def test_schedule_from_word_table_with_own_headings(app, admin):
@@ -487,3 +490,85 @@ def test_loose_headings_ignore_data_rows(app, admin):
     rows = [['Title', 'Length'], ['Song for the band 2', '4:00'], ['Another', '3:00']]
     assert do_import(admin, 'run', csv_file('\n'.join(','.join(r) for r in rows))).status_code == 200
     assert [r[1] for r in runs()] == ['Song for the band 2', 'Another']
+
+
+# --- qc/organiser.md: merged day cells, skipping bad rows, decimal lengths; qc/security.md #6 ----
+
+def _raw_docx(body_xml, prolog=''):
+    import zipfile
+    doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + prolog +
+           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           f'<w:body>{body_xml}</w:body></w:document>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('word/document.xml', doc)
+    buf.seek(0)
+    return (buf, 'merged.docx')
+
+
+def _two_day_event():
+    ev = Event.query.first()
+    ev.event_date, ev.event_end_date = datetime(2027, 3, 26, 18, 0), datetime(2027, 3, 27, 17, 0)
+    db.session.commit()
+
+
+def test_xlsx_merged_day_cell_fills_down(app, admin):
+    _two_day_event()
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Schedule'
+    for r in [['Day', 'Time', 'Title'], ['26/03/2027', '18:00', 'Opening night'],
+              ['27/03/2027', '11:00', 'Matinee warm-ups'], [None, '13:00', 'Matinee'], [None, '16:30', 'Strike']]:
+        ws.append(r)
+    ws.merge_cells('A3:A5')
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    r = do_import(admin, 'schedule', (buf, 'merged.xlsx'))
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()['no_date'] == []
+    got = {t: w for w, t, _ in sched()}
+    assert got['Matinee'] == datetime(2027, 3, 27, 13, 0) and got['Strike'] == datetime(2027, 3, 27, 16, 30)
+
+
+def test_docx_vmerge_day_cell_and_gridspan(app, admin):
+    _two_day_event()
+    def tc(text, pr=''):
+        return f'<w:tc>{"<w:tcPr>" + pr + "</w:tcPr>" if pr else ""}<w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>'
+    rows = [
+        tc('Date') + tc('Time') + tc('Title'),
+        tc('27/03/2027', '<w:vMerge w:val="restart"/>') + tc('11:00') + tc('Warm-ups'),
+        tc('', '<w:vMerge/>') + tc('13:00') + tc('Matinee'),
+        tc('', '<w:vMerge/>') + tc('16:30') + tc('Strike'),
+        tc('Interval &amp; notes', '<w:gridSpan w:val="3"/>'),
+    ]
+    body = '<w:tbl>' + ''.join(f'<w:tr>{r}</w:tr>' for r in rows) + '</w:tbl>'
+    r = do_import(admin, 'schedule', _raw_docx(body))
+    assert r.status_code == 422 and r.get_json()['can_skip'] and r.get_json()['good_rows'] == 3   # the section row
+    f = _raw_docx(body)
+    r = admin.post(f'/events/{eid()}/io/import/schedule', data={'file': f, 'mode': 'append', 'skip_bad': '1'},
+                   content_type='multipart/form-data')
+    assert r.status_code == 200 and r.get_json()['imported'] == 3
+    assert [x['row'] for x in r.get_json()['skipped_rows']] == [5]
+    got = {t: w for w, t, _ in sched()}
+    assert got['Matinee'] == datetime(2027, 3, 27, 13, 0) and got['Strike'] == datetime(2027, 3, 27, 16, 30)
+
+
+def test_rows_without_a_date_on_a_multi_day_event_are_flagged(app, admin):
+    _two_day_event()
+    r = do_import(admin, 'schedule', csv_file('Date,Time,Title\n27/03/2027,11:00,Warm-ups\n,20:00,Late show\n'))
+    assert r.status_code == 200
+    assert r.get_json()['no_date'] == [{'row': 3, 'title': 'Late show', 'when': '2027-03-26T20:00'}]
+
+
+def test_docx_doctype_and_oversized_xml_refused(app, admin):
+    r = do_import(admin, 'schedule', _raw_docx('<w:p/>', prolog='<!DOCTYPE x [<!ENTITY a "aaaa">]>'))
+    assert r.status_code == 400 and 'couldn' in r.get_json()['error'].lower()
+    # many unclosed <w:tbl> tags (the old regex rescanned the file for each one): refused fast by size
+    from routes import event_io
+    big = '<w:tbl>' * (event_io.MAX_DOCX_XML // 7 + 10)
+    r = do_import(admin, 'schedule', _raw_docx(big))
+    assert r.status_code == 400 and 'too large' in r.get_json()['error']
+    # under the cap it is a parse error, not a long scan
+    r = do_import(admin, 'schedule', _raw_docx('<w:tbl>' * 50000))
+    assert r.status_code == 400

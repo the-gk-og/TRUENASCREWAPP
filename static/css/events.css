@@ -230,6 +230,10 @@
 .sw-x { background:none; border:none; font-size:1.7rem; line-height:1; cursor:pointer; color:var(--text-muted); padding:0 .25rem; }
 .sw-x:hover { color:var(--danger); }
 .sw-dialog-body { padding:1.1rem 1.25rem 1.25rem; }
+/* A long form (New event on a 768px-tall laptop) keeps Save / Create in view while you scroll. */
+.sw-form > .sw-actions { position:sticky; bottom:0; z-index:2; background:var(--bg-modal);
+                         margin:0 -1.25rem -1.25rem; padding:.75rem 1.25rem; border-top:1px solid var(--border);
+                         border-radius:0 0 8px 8px; }
 .sw-confirm-text { white-space:pre-line; margin-bottom:1.1rem; color:var(--text-primary); }
 .sw-choices { display:flex; flex-direction:column; gap:.5rem; }
 .sw-choice { text-align:left; }

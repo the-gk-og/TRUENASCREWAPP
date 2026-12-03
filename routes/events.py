@@ -38,7 +38,8 @@ from services.markdown_service import render_markdown
 from services.availability_service import find_conflicts
 from services.email_service import send_shift_assignment_emails_async
 from services.user_names import name_for
-from services.event_times import times_json, times_for
+from services.event_times import (times_json, times_for, booked_people, move_parts, moved_clashes,
+                                  notify_moved_shifts)
 from services.report_service import run_start_for
 from services import running_order
 from services.event_templates import copy_event_parts, apply as apply_template, load as load_template
@@ -241,8 +242,46 @@ def occurrence(start: datetime, pattern: str, interval: int, n: int) -> datetime
     raise ApiError(f'Unknown recurrence pattern: {pattern}')
 
 
-def build_series(parent: Event) -> int:
-    """Create the follow-on instances for a recurring parent event."""
+_SKIP_DATE_FORMATS = ('%Y-%m-%d', '%d/%m/%Y', '%d/%m/%y', '%d-%m-%Y', '%d.%m.%Y', '%d %b %Y', '%d %B %Y')
+
+
+def _skip_date(text: str):
+    text = text.strip().rstrip(',')
+    for fmt in _SKIP_DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ApiError(f'Couldn\'t read "{text}" as a date to skip (use day/month/year, e.g. 12/04/2027)')
+
+
+def parse_skip_ranges(raw) -> list:
+    """Dates a repeating event skips, e.g. school holidays: one per line, each a date or a range
+    ("12/04/2027 - 26/04/2027" or "12/04/2027 to 26/04/2027").  A list of [from, to] pairs is
+    accepted too.  Returns [(date, date)]."""
+    if not raw:
+        return []
+    lines = raw if isinstance(raw, list) else re.split(r'[\n;]+', str(raw))
+    out = []
+    for item in lines[:60]:
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            a, b = _skip_date(str(item[0])), _skip_date(str(item[1]))
+        else:
+            item = str(item).strip()
+            if not item:
+                continue
+            parts = re.split(r'\s+(?:-|–|—|to|until)\s+', item, maxsplit=1)
+            a = _skip_date(parts[0])
+            b = _skip_date(parts[1]) if len(parts) > 1 else a
+        if b < a:
+            a, b = b, a
+        out.append((a, b))
+    return out
+
+
+def build_series(parent: Event, skip=()) -> int:
+    """Create the follow-on instances for a recurring parent event, leaving out any that start
+    in a ``skip`` range (a repeat count counts the events made, not the ones skipped)."""
     pattern = parent.recurrence_pattern
     if not pattern:
         return 0
@@ -254,12 +293,15 @@ def build_series(parent: Event) -> int:
     duration = event_end(parent) - parent.event_date
 
     created, n = 0, 1
-    while n < MAX_INSTANCES:
-        if count and n >= count:
+    while n < MAX_INSTANCES * 2:
+        if (count and created + 1 >= count) or created + 1 >= MAX_INSTANCES:
             break
         start = occurrence(parent.event_date, pattern, interval, n)
         if end_limit and start.date() > end_limit.date():
             break
+        if any(a <= start.date() <= b for a, b in skip):
+            n += 1
+            continue
         inst = Event(
             title=parent.title, description=parent.description,
             event_date=start, event_end_date=start + duration,
@@ -332,9 +374,16 @@ def events_list():
         .order_by(Event.event_date).all()
     past = ended.order_by(Event.event_date.desc()).limit(50).all()
     mine = {a.event_id for a in CrewAssignment.query.filter_by(crew_member=current_user.username).all()}
+    # A repeating series shows its next date only, with the rest folded under it, so a term of
+    # weekly rehearsals doesn't bury the shows.
+    series_left = {}
+    for e in upcoming:
+        if is_series(e):
+            series_left[series_root_id(e)] = series_left.get(series_root_id(e), 0) + 1
     return render_template('/crew/events_list.html', upcoming=upcoming, past=past,
                            mine=mine, now=now, can_manage=is_manager(),
-                           event_end=event_end, fmt_range=fmt_range)
+                           event_end=event_end, fmt_range=fmt_range,
+                           series_left=series_left, series_root=lambda e: series_root_id(e) if is_series(e) else None)
 
 
 def _gear_warnings(event):
@@ -499,6 +548,7 @@ def add_event():
             template.pop('times', None)
     rec = data.get('recurrence') or {}
     pattern = rec.get('pattern') or data.get('recurrence_pattern')   # legacy key
+    skip = []
     if pattern:
         if not is_manager():
             raise ApiError('Only admins can create recurring events', 403)
@@ -518,23 +568,47 @@ def add_event():
         event.recurrence_end_date = parse_dt(end_raw, 'Repeat until') if end_raw else None
         if event.recurrence_count is not None and not (2 <= event.recurrence_count <= MAX_INSTANCES):
             raise ApiError(f'Repeat count must be between 2 and {MAX_INSTANCES}')
+        skip = parse_skip_ranges(rec.get('skip'))
 
     try:
         db.session.add(event)
         db.session.flush()
         if times:
             _apply_times(event, times)
-        created = build_series(event) if pattern else 0
+        created = build_series(event, skip) if pattern else 0
+        skipped = []
         if template:
             for m in series_members(event, 'all'):
-                apply_template(template, m, current_user.username)
+                skipped += apply_template(template, m, current_user.username).get('skipped', [])
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
         raise ApiError(f'Could not save event: {exc}', 500)
 
     _notify_new_event(event)
-    return jsonify({'success': True, 'id': event.id, 'instances': created + 1})
+    return jsonify({'success': True, 'id': event.id, 'instances': created + 1, 'skipped': skipped})
+
+
+def _move_choice(data: dict, members: list, delta: timedelta) -> str:
+    """How to move an event whose start changed: 'all' (its times, schedule and shifts move
+    with it) or 'event' (only the event).  With people already on shifts, the page must ask
+    first: without ``move`` in the body this raises a 409 the page turns into that question."""
+    choice = data.get('move')
+    if choice not in (None, 'all', 'event'):
+        raise ApiError('Invalid move choice')
+    if not delta or choice:
+        return choice or 'all'
+    people = len({a.user_id for m in members for a in booked_people(m)})
+    if not people:
+        return 'all'
+    raise ApiError(f'{people} {"person is" if people == 1 else "people are"} already on shifts for this event',
+                   409, move_choice=True, people=people)
+
+
+def _after_move(event: Event, moved: list) -> dict:
+    """Response extras after a move: who was told, and anyone who now clashes."""
+    notify_moved_shifts(event, moved, actor_id=current_user.id)
+    return {'moved_shifts': len(moved), 'clashes': moved_clashes(moved)}
 
 
 @events_bp.route('/events/<int:id>/edit', methods=['PUT'])
@@ -554,10 +628,18 @@ def edit_event(id):
     times = _read_times(data)
     d_start = fields['event_date'] - old_start
     new_duration = fields['event_end_date'] - fields['event_date']
+    members = series_members(event, scope)
+    choice = _move_choice(data, members, d_start)
+    if times is not None and d_start and choice == 'all':
+        # The form sends the labeled times back as they were: those move with the event.
+        # A time the organiser changed in the same save keeps what they typed.
+        old = {(t.label, t.start_time, t.end_time) for t in event.times}
+        times = [(label, s + d_start, e + d_start) if (label, s, e) in old else (label, s, e)
+                 for label, s, e in times]
 
-    member_starts = [(m, m.event_date) for m in series_members(event, scope)]
+    moved = []
     try:
-        for m in series_members(event, scope):
+        for m in members:
             m.title = fields['title']
             m.description = fields['description']
             m.location = fields['location']
@@ -567,15 +649,17 @@ def edit_event(id):
             else:
                 m.event_date = m.event_date + d_start
                 m.event_end_date = m.event_date + new_duration
+            if choice == 'all':
+                moved += move_parts(m, d_start, times=times is None)
         if times is not None:
             # same labeled times on every event edited, moved to that event's own date
-            for m, m_old_start in member_starts:
+            for m in members:
                 _apply_times(m, times, shift=m.event_date - fields['event_date'])
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
         raise ApiError(f'Could not save event: {exc}', 500)
-    return jsonify({'success': True, 'event': serialize_event(event)})
+    return jsonify({'success': True, 'event': serialize_event(event), **_after_move(event, moved)})
 
 
 @events_bp.route('/events/<int:id>/move', methods=['PUT'])
@@ -583,7 +667,8 @@ def edit_event(id):
 @crew_required
 @manager_required
 def move_event(id):
-    """Calendar drag/resize: only the times change, only this event."""
+    """Calendar drag/resize of this event.  A drag moves its times, schedule and shifts with it
+    (asking first when people are on shifts, see _move_choice); a resize only changes the end."""
     event = Event.query.get_or_404(id)
     data = body()
     all_day = bool(data.get('all_day'))
@@ -598,9 +683,12 @@ def move_event(id):
         end = start + (event_end(event) - event.event_date)
     if end <= start:
         raise ApiError('End must be after the start')
+    delta = start - event.event_date
+    choice = _move_choice(data, [event], delta)
     event.event_date, event.event_end_date, event.all_day = start, end, all_day
+    moved = move_parts(event, delta) if choice == 'all' else []
     db.session.commit()
-    return jsonify({'success': True})
+    return jsonify({'success': True, **_after_move(event, moved)})
 
 
 @events_bp.route('/events/<int:id>', methods=['DELETE'])
@@ -628,7 +716,8 @@ def delete_event(id):
 @crew_required
 @manager_required
 def duplicate_event(id):
-    """Copy an event (plus its times, schedule and running order, not the team)."""
+    """Copy an event: its times, schedule, running order and crew roles (as open shifts, so
+    nobody is booked onto the copy)."""
     src = Event.query.get_or_404(id)
     data = request.get_json(silent=True) or {}
     new_start = parse_dt(data['event_date'], 'New date') if data.get('event_date') \
@@ -641,7 +730,7 @@ def duplicate_event(id):
     )
     db.session.add(copy)
     db.session.flush()
-    copy_event_parts(src, copy, ('schedule', 'running_order'), current_user.username)
+    copy_event_parts(src, copy, ('schedule', 'running_order', 'shifts'), current_user.username)
     db.session.commit()
     return jsonify({'success': True, 'id': copy.id})
 
@@ -782,33 +871,25 @@ def add_team_shift(event_id):
 def add_all_crew(event_id):
     """Add every crew member (not staff) who isn't on the event yet, using the event's times."""
     event = Event.query.get_or_404(event_id)
+    return jsonify({'success': True, **add_everyone(event)})
+
+
+def add_everyone(event: Event) -> dict:
+    """Give every crew member who isn't on ``event`` a 'Crew Member' shift for the event's times.
+    Staff and admins are never added in bulk (pick them with Bulk add). Goes through
+    bulk_add_people, so the same skill and clash checks apply as adding people one by one: anyone
+    skipped is reported back with the reason. Also used by POST /crew/assign-all."""
     on_team = {c.crew_member for c in event.crew_assignments}
-    added = 0
-    emails = []
-    # Crew only - staff are never added in bulk (use "Bulk add shifts" to pick them).
+    on_team |= {a.user.username for s in event.shifts for a in s.assignments if a.user}
     users = (User.query.filter(User.user_role == 'crew')
-             .filter(or_(User.is_cast.is_(False), User.is_cast.is_(None))).all())
-    for user in users:
-        if user.username in on_team:
-            continue
-        if missing_skills(user, required_skills('Crew Member'), event.event_date):
-            continue
-        db.session.add(CrewAssignment(event_id=event.id, crew_member=user.username,
-                                      role='Crew Member', assigned_via='webapp'))
-        shift = Shift(event_id=event.id, title='Crew Member', role='Crew Member',
-                      shift_date=event.event_date, shift_end_date=event_end(event),
-                      location=event.location, positions_needed=1, is_open=False,
-                      created_by=current_user.username)
-        db.session.add(shift)
-        db.session.flush()
-        db.session.add(ShiftAssignment(shift_id=shift.id, user_id=user.id, status='pending',
-                                       assigned_by=current_user.username))
-        added += 1
-        if user.id != current_user.id:
-            emails.append(_shift_email_job(user, event, shift))
-    db.session.commit()
-    send_shift_assignment_emails_async(emails)
-    return jsonify({'success': True, 'added': added})
+             .filter(or_(User.is_admin.is_(False), User.is_admin.is_(None)))
+             .filter(or_(User.is_cast.is_(False), User.is_cast.is_(None)))
+             .order_by(User.id).all())
+    ids = [u.id for u in users if u.username not in on_team]
+    if not ids:
+        return {'added': 0, 'skipped': []}
+    return bulk_add_people(event, ids, {'role': 'Crew Member', 'start': event.event_date.isoformat(),
+                                        'end': event_end(event).isoformat()})
 
 
 @events_bp.route('/events/<int:event_id>/team/bulk-add', methods=['POST'])

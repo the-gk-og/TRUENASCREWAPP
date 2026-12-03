@@ -369,7 +369,7 @@ const actions = {
   async duplicate() {
     const r = await SW.form({
       title: 'Duplicate event', values: { event_date: SW.addHours(EV.event_date, 24 * 7) },
-      fields: [{ type: 'info', text: 'Copies the details, schedule and running order (not the team).' },
+      fields: [{ type: 'info', text: 'Copies the details, schedule, running order and crew roles. The roles are left open: nobody is booked onto the copy.' },
         { name: 'event_date', label: 'New start', type: 'datetime', required: true }],
       submitText: 'Duplicate',
       onSubmit: (v) => SW.api('POST', `/events/${EV.id}/duplicate`, v),
@@ -484,9 +484,15 @@ const actions = {
     else SW.toast('Nobody was added', 'error');
   },
   async 'add-all'() {
-    if (!(await SW.confirm('Add every crew member (not staff) who is not on this event yet, using the event times? They will be asked to accept.', { okText: 'Add everyone' }))) return;
+    if (!(await SW.confirm('Add every crew member (not staff or admins) who is not on this event yet, using the event times? People with a clash or a missing sign-off are skipped and listed. Everyone added is asked to accept.', { okText: 'Add everyone' }))) return;
     const r = await SW.run(() => SW.api('POST', `/events/${EV.id}/team/add-all`));
-    if (r) done(`${r.added} added`);
+    if (!r) return;
+    if (r.skipped && r.skipped.length) {
+      const list = r.skipped.map((x) => `• ${x.name}: ${x.reason}${x.conflicts ? ' (' + x.conflicts.join('; ') + ')' : ''}`).join('\n');
+      await SW.confirm(`${r.added} added. Skipped ${r.skipped.length}:\n\n${list}\n\nAdd them one by one if they should still be on it.`,
+        { title: 'Add all crew', okText: 'OK', cancelText: 'Close' });
+    }
+    done(`${r.added} added`);
   },
 
   async 'add-sched'() { if (await SW.scheduleForm({ eventId: EV.id, defaultTime: EV.event_date })) done('Added'); },

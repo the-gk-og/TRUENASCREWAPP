@@ -555,11 +555,45 @@
     { value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' },
   ];
 
+  /**
+   * Save an event whose date may change (edit form or calendar drag). `send(extra)` makes the
+   * request. When people are already on its shifts the server answers 409 `move_choice`: ask
+   * whether the schedule and shifts move too, then resend with { move }. Afterwards, list
+   * anyone the move gave a clash. Throws SW.CANCEL if the organiser backs out.
+   */
+  SW.moveEvent = async function (send) {
+    let r;
+    try { r = await send({}); } catch (err) {
+      if (!(err.status === 409 && err.payload && err.payload.move_choice)) throw err;
+      const move = await SW.choice(`${err.message}. Move their shifts, the schedule and the labeled times with the event? They will be told their new call time.`, [
+        { value: 'all', label: 'Move everything' },
+        { value: 'event', label: 'Just the event (keep shifts and schedule where they are)' },
+      ], { title: 'Moving the event' });
+      if (!move) throw SW.CANCEL;
+      r = await send({ move });
+    }
+    if (r && r.clashes && r.clashes.length) {
+      const list = r.clashes.map((c) => `• ${c.name}: ${c.conflicts.join('; ')}`).join('\n');
+      await SW.confirm(`After the move, these people now clash with something else:\n\n${list}\n\nCheck the Team tab.`,
+        { title: 'Clashes after the move', okText: 'OK', cancelText: 'Close' });
+    }
+    return r;
+  };
+
   /** Create (no `event`) or edit an event.  Resolves with the API response or null. */
   SW.eventForm = async function ({ event, defaults, canRecur, templateId }) {
     const edit = !!event;
     const d = Object.assign({ all_day: false }, defaults || {}, event || {});
-    if (!d.event_date) d.event_date = SW.toInput(new Date(Date.now() - (Date.now() % 900000) + 900000));
+    if (!d.event_date) {
+      // The next quarter hour, but never a time in the middle of the night: late in the
+      // evening or before 7 am the form starts at the next 9:00 am instead.
+      const next = new Date(Date.now() - (Date.now() % 900000) + 900000);
+      if (next.getHours() >= 22 || next.getHours() < 7) {
+        if (next.getHours() >= 22) next.setDate(next.getDate() + 1);
+        next.setHours(9, 0, 0, 0);
+      }
+      d.event_date = SW.toInput(next);
+    }
     if (!d.event_end_date) d.event_end_date = d.all_day ? d.event_date : SW.addHours(d.event_date, 3);
     // Admins creating an event can start from a saved template (see /event-templates).
     let templates = [];
@@ -607,15 +641,26 @@
         }, 0);
       }
     }
+    // Changing Starts moves Ends with it, keeping the length (a template's length too).
+    const asDate = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) : null; };
+    let lastStart = d.event_date;
+    const keepLength = (v, set) => {
+      const f = [...document.querySelectorAll('.sw-overlay .sw-form')].pop();
+      const endBox = f && f.querySelector('[name="event_end_date"]');
+      const was = asDate(lastStart), now = asDate(v), end = endBox && asDate(endBox.value);
+      lastStart = v;
+      if (!was || !now || !end || end <= was) return;
+      const moved = new Date(now.getTime() + (end - was));
+      set('event_end_date', SW.toInput(moved, endBox.type === 'date'));
+    };
     fields.push(
       { name: 'title', label: 'Title', required: true, maxLength: 200, placeholder: 'e.g. Opening Night' },
       { name: 'all_day', label: 'All-day event', type: 'checkbox' },
-      { name: 'event_date', label: 'Starts', type: 'datetime', allDayToggle: 'all_day', required: true, half: true, defaultTime: '09:00' },
+      { name: 'event_date', label: 'Starts', type: 'datetime', allDayToggle: 'all_day', required: true, half: true, defaultTime: '09:00', onChange: keepLength },
       { name: 'event_end_date', label: 'Ends', type: 'datetime', allDayToggle: 'all_day', required: true, half: true, defaultTime: '12:00' },
       { name: 'location', label: 'Location', maxLength: 200, placeholder: 'Venue / room' },
       { name: 'times', label: 'More times', type: 'times', defaultStart: d.event_end_date || d.event_date,
         hint: 'Optional. Starts / Ends above is the event’s first time. Add more labeled times here, like Bump-in, Show 1, Show 2. Each shows up as “Event - Label”.' },
-      { name: 'description', label: 'Description', type: 'markdown', rows: 7 },
     );
     if (edit && d.is_recurring) {
       fields.push({
@@ -634,8 +679,13 @@
           { value: 'count', label: 'After a number of events' }, { value: 'date', label: 'On a date' }] },
         { name: 'rec_count', label: 'Number of events', type: 'number', min: 2, max: 400, value: 10, show: (v) => v.rec_pattern && v.rec_end === 'count' },
         { name: 'rec_until', label: 'Repeat until', type: 'date', show: (v) => v.rec_pattern && v.rec_end === 'date' },
+        { name: 'rec_skip', label: 'Skip these dates', type: 'textarea', rows: 2, show: (v) => v.rec_pattern,
+          placeholder: '12/04/2027 - 25/04/2027',
+          hint: 'Optional, e.g. school holidays. One per line: a date, or a range like 12/04/2027 - 25/04/2027.' },
       );
     }
+    // Last, so on a laptop screen Repeat and the button aren't pushed below a tall editor.
+    fields.push({ name: 'description', label: 'Description', type: 'markdown', rows: edit ? 7 : 4 });
     return SW.form({
       title: edit ? 'Edit event' : 'New event', wide: true, values: d, fields,
       submitText: edit ? 'Save changes' : 'Create event',
@@ -651,16 +701,23 @@
         if (v.template_id) payload.template_id = Number(v.template_id);
         if (edit) {
           payload.scope = v.scope || 'this';
-          return SW.api('PUT', `/events/${event.id}/edit`, payload);
+          return SW.moveEvent((extra) => SW.api('PUT', `/events/${event.id}/edit`, { ...payload, ...extra }));
         }
         if (v.rec_pattern) {
           payload.recurrence = { pattern: v.rec_pattern, interval: v.rec_interval || 1 };
+          if (v.rec_skip && v.rec_skip.trim()) payload.recurrence.skip = v.rec_skip;
           if (v.rec_end === 'date') {
             if (!v.rec_until) throw new Error('Choose a date to repeat until');
             payload.recurrence.end_date = v.rec_until;
           } else payload.recurrence.count = v.rec_count || 10;
         }
-        return SW.api('POST', '/events/add', payload);
+        const r = await SW.api('POST', '/events/add', payload);
+        if (r && r.skipped && r.skipped.length) {
+          const list = r.skipped.map((x) => `• ${x.name}${x.role ? ' (' + x.role + ')' : ''}: ${x.reason}`).join('\n');
+          await SW.confirm(`Some of the template's people were not added, and their places are left open:\n\n${list}`,
+            { title: 'People left off', okText: 'OK', cancelText: 'Close' });
+        }
+        return r;
       },
     });
   };

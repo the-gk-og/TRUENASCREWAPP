@@ -27,16 +27,39 @@ def norm(text: str) -> str:
     return _SPACES.sub(' ', text).strip().lstrip('@').strip().casefold()
 
 
-def split_names(text: str) -> list:
-    """The names in a pasted list, in order, without blanks, bullets or repeats."""
+_NOTE = re.compile(r'\s*[(\[][^)\]]*[)\]]\s*')      # "Ravi Singh (LX)" -> "Ravi Singh"
+
+
+def _clean(part: str) -> str:
+    part = _NOTE.sub(' ', _BULLET.sub('', part))
+    return _SPACES.sub(' ', part).strip().strip('.').strip()
+
+
+def split_names(text: str, known=None) -> list:
+    """The names in a pasted list, in order, without blanks, bullets, notes in brackets or repeats.
+
+    Lines are split on commas too, except a "Surname, First" line: when ``known`` (a set of
+    normalised names) has "first surname", the line is one person, not two."""
     out, seen = [], set()
-    for part in _SPLIT.split(str(text or '')):
-        name = _SPACES.sub(' ', _BULLET.sub('', part)).strip()
-        key = norm(name)
-        if key and key not in seen:
-            seen.add(key)
-            out.append(name)
+    for line in re.split(r'[\n\r;]+', str(text or '')):
+        bits = line.split(',')
+        if len(bits) == 2 and known:
+            last, first = _clean(bits[0]), _clean(bits[1])
+            flipped = norm(f'{first} {last}')
+            if ' ' not in last and first and flipped in known:
+                bits = [f'{first} {last}']
+        for part in bits:
+            name = _clean(part)
+            key = norm(name)
+            if key and key not in seen:
+                seen.add(key)
+                out.append(name)
     return out
+
+
+def _query(name: str) -> str:
+    """A typed name for matching: 'Bea N.' -> 'bea n'."""
+    return norm(re.sub(r'[.]', ' ', name))
 
 
 def _partial(query: str, user) -> bool:
@@ -52,18 +75,28 @@ def _partial(query: str, user) -> bool:
     return norm(user.username).startswith(query)
 
 
+def _sure(query: str, user) -> bool:
+    """Only one person fits and every typed word is a whole word of their name ("Callum" when
+    there is one Callum), so there is nothing for the manager to choose. An initial ("Bea N.")
+    still gets a check."""
+    words = norm(user.shown_name).split()
+    return all(w in words for w in query.split())
+
+
 def match_names(text: str, users) -> list:
     """For each pasted name: {'input', 'status': matched|ambiguous|not_found, 'users': [User]}.
 
     ``users`` is everyone who could be added. Exact name or username -> matched (or
-    ambiguous when two people share it); only part of a name fits -> ambiguous, so a
-    person checks it; nothing fits -> not_found.
+    ambiguous when two people share it). Only part of a name fits -> ambiguous, so a person
+    checks it, unless just one person fits on whole words ("Callum" when there is one Callum).
+    Nothing fits -> not_found.
     """
     users = list(users)
     keyed = [(u, norm(u.shown_name), norm(u.username)) for u in users]
+    known = {n for _, n, _ in keyed}
     results = []
-    for name in split_names(text)[:MAX_NAMES]:
-        q = norm(name)
+    for name in split_names(text, known)[:MAX_NAMES]:
+        q = _query(name)
         exact = [u for u, n, un in keyed if q in (n, un)]
         if len(exact) == 1:
             results.append({'input': name, 'status': 'matched', 'users': exact})
@@ -72,6 +105,9 @@ def match_names(text: str, users) -> list:
             results.append({'input': name, 'status': 'ambiguous', 'users': exact})
             continue
         close = [u for u in users if _partial(q, u)]
+        if len(close) == 1 and _sure(q, close[0]):
+            results.append({'input': name, 'status': 'matched', 'users': close})
+            continue
         results.append({'input': name, 'status': 'ambiguous' if close else 'not_found',
                         'users': sorted(close, key=lambda u: u.shown_name.lower())[:8]})
     return results

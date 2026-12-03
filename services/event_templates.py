@@ -135,20 +135,44 @@ def apply(data: dict, event: Event, by: str) -> dict:
 
     new_shifts: list[Shift] = []
     if data.get('shifts') is not None:
-        from services.training_service import set_shift_requirements
+        from services.availability_service import find_conflicts
+        from services.training_service import set_shift_requirements, required_skills, missing_skills
         users = {u.id: u for u in User.query.filter(User.id.in_(
             [p['user_id'] for s in data['shifts'] for p in s.get('people') or []] or [0])).all()}
+        skipped = []
         for s in data['shifts']:
+            start, end = _at(s['start'], a), _at(s['end'], a)
             people = [p for p in s.get('people') or [] if p['user_id'] in users]
-            # Nobody kept: one open shift per position, ready to be filled on the roster
-            # (an open shift closes once someone is put on it).
-            copies = 1 if people else max(1, min(int(s.get('positions') or 1), 50))
+            # The same people, but only with the checks a hand-made booking gets: anyone who now
+            # clashes or isn't signed off for the role on the new date is left off (and reported),
+            # and their place stays open.
+            if people:
+                needed = required_skills(s.get('role'), extra_ids=s.get('skills') or [])
+                keep = []
+                for p in people:
+                    u = users[p['user_id']]
+                    missing = missing_skills(u, needed, start) if needed else []
+                    clash = find_conflicts(u.id, start, end)
+                    if missing or clash:
+                        reason = ('Not signed off: ' + ', '.join(m['name'] for m in missing)) if missing \
+                            else 'Has a clash: ' + '; '.join(c['title'] for c in clash)
+                        skipped.append({'user_id': u.id, 'name': u.shown_name, 'role': s.get('role') or '',
+                                        'reason': reason, 'event_id': event.id})
+                    else:
+                        keep.append(p)
+                open_places = len(people) - len(keep)
+                people = keep
+            else:
+                open_places = max(1, min(int(s.get('positions') or 1), 50))
+            # One shift for the people kept; one open shift per position nobody fills, ready to be
+            # filled on the roster (an open shift closes once someone is put on it).
+            plan = ([False] if people else []) + [True] * open_places
             made = []
-            for _ in range(copies):
+            for is_open in plan:
                 shift = Shift(event_id=event.id, title=s.get('title') or s.get('role') or 'Crew', role=s.get('role'),
                               description=s.get('description'), location=s.get('location') or event.location,
-                              positions_needed=1, is_open=not people,
-                              shift_date=_at(s['start'], a), shift_end_date=_at(s['end'], a), created_by=by)
+                              positions_needed=1, is_open=is_open,
+                              shift_date=start, shift_end_date=end, created_by=by)
                 db.session.add(shift)
                 db.session.flush()
                 if s.get('skills'):
@@ -158,12 +182,15 @@ def apply(data: dict, event: Event, by: str) -> dict:
                 u = users[p['user_id']]
                 db.session.add(ShiftAssignment(shift_id=made[0].id, user_id=u.id, status='pending',
                                                assigned_by=by, notes=p.get('notes') or ''))
+                db.session.flush()
                 if not CrewAssignment.query.filter_by(event_id=event.id, crew_member=u.username).first():
                     db.session.add(CrewAssignment(event_id=event.id, crew_member=u.username,
                                                   role=s.get('role') or 'Crew Member', assigned_via='webapp'))
                     db.session.flush()
             new_shifts.append(made[0])
         added['shifts'] = len(new_shifts)
+        if skipped:
+            added['skipped'] = skipped
 
     if data.get('picklist') is not None:
         eq_ids = {p['equipment_id'] for p in data['picklist'] if p.get('equipment_id')}
@@ -223,4 +250,13 @@ def summary(t: EventTemplate) -> dict:
             'part_labels': [PART_LABELS[p] for p in d.get('parts', []) if p in PART_LABELS],
             'people': bool(d.get('people')), 'counts': counts, 'title': d.get('title') or '',
             'details': d.get('details'), 'created_by': t.created_by or '',
-            'updated_at': (t.updated_at or t.created_at).isoformat(timespec='minutes') if (t.updated_at or t.created_at) else ''}
+            'updated_at': _venue(t.updated_at or t.created_at)}
+
+
+def _venue(utc: datetime | None) -> str:
+    """A stored UTC timestamp (datetime.utcnow) as venue wall-clock time, the way every other
+    time in ShowWise is shown (the process runs on SHOWWISE_TIMEZONE, see venue_time.py)."""
+    if not utc:
+        return ''
+    from datetime import timezone
+    return utc.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None).isoformat(timespec='minutes')

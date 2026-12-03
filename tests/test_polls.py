@@ -272,3 +272,16 @@ def test_bulk_add_route_unchanged(app, admin, alice):
     ev = mk(admin)
     r = admin.post(f'/events/{ev}/team/bulk-add', json={'user_ids': [uid('alice')]}).get_json()
     assert r == {'success': True, 'added': 1, 'skipped': []}
+
+
+def test_add_yes_people_twice_says_already_added_and_grid_shows_it(app, admin, alice):
+    ev = mk(admin, title='Year 10 showcase', event_date='2030-03-06T08:00', event_end_date='2030-03-07T23:00')
+    pid = create(admin, event_id=ev)['id']
+    a, _ = slot_ids(pid)
+    answer(alice, pid, (a, 'yes'))
+    assert admin.post(f'/api/polls/{pid}/slots/{a}/assign', json={}).get_json()['added'] == 1
+    r = admin.post(f'/api/polls/{pid}/slots/{a}/assign', json={}).get_json()
+    assert r['added'] == 0
+    assert [(x['reason'], x['clash'], x['already']) for x in r['skipped']] == [('Already added to this event', False, True)]
+    page = admin.get(f'/polls/{pid}').get_data(as_text=True)
+    assert 'pg-added' in page and '1 added' in page and 'Add more people' in page

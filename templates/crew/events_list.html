@@ -14,16 +14,29 @@
   </div>
 </div>
 
-<div class="sw-card-head">
+<style>
+  .ev-list { max-width:1100px; }
+  .ev-month { margin:1.25rem 0 .5rem; font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-secondary); }
+  .ev-month:first-child { margin-top:0; }
+  .ev-filters { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+  .ev-more-btn { margin:-.25rem 0 .6rem 4.25rem; font-size:.82rem; }
+  .ev-series-rest .sw-event-row { margin-left:2.5rem; }
+  .ev-searching .ev-month, .ev-searching .ev-more-btn { display:none; }
+</style>
+<div class="sw-card-head ev-list">
   <input type="search" id="q" class="sw-search" placeholder="Search events…" aria-label="Search events">
-  <div class="sw-actions-bar">
-    <button class="btn btn-sm btn-primary" data-tab="upcoming">Upcoming</button>
-    <button class="btn btn-sm btn-ghost" data-tab="past">Past</button>
+  <div class="ev-filters">
+    <label class="sw-check"><input type="checkbox" id="hideRepeats"> Hide repeating events</label>
+    <div class="sw-actions-bar">
+      <button class="btn btn-sm btn-primary" data-tab="upcoming">Upcoming</button>
+      <button class="btn btn-sm btn-ghost" data-tab="past">Past</button>
+    </div>
   </div>
 </div>
 
-{% macro row(e) %}
-  <a class="sw-event-row" href="{{ url_for('events.event_detail', id=e.id) }}"
+{% macro row(e, extra='') %}
+  {% set root = series_root(e) %}
+  <a class="sw-event-row" href="{{ url_for('events.event_detail', id=e.id) }}"{% if root %} data-series="{{ root }}"{% endif %}
      data-search="{{ (e.title ~ ' ' ~ (e.location or '') ~ ' ' ~ (e.times|map(attribute='label')|join(' ')))|lower }}">
     <div class="sw-datebox"><b>{{ e.event_date.day }}</b><span>{{ e.event_date.strftime('%b') }}</span></div>
     <div class="main">
@@ -33,15 +46,37 @@
     </div>
     <div class="sw-chips" style="margin:0">
       {% if e.id in mine %}<span class="sw-chip ok">You're on this</span>{% endif %}
-      {% if e.recurrence_pattern or e.recurring_event_id %}<span class="sw-chip plain"><i class="fas fa-redo"></i>Repeats</span>{% endif %}
+      {% if root %}<span class="sw-chip plain"><i class="fas fa-redo"></i>Repeats{{ extra }}</span>{% endif %}
     </div>
   </a>
 {% endmacro %}
 
-<div id="tab-upcoming">
-  {% for e in upcoming %}{{ row(e) }}{% else %}<div class="card sw-empty">No upcoming events. Create one with “New event”.</div>{% endfor %}
+<div id="tab-upcoming" class="ev-list">
+  {% set ns = namespace(month='', seen=[]) %}
+  {% for e in upcoming %}
+    {% set root = series_root(e) %}
+    {% if not (root and root in ns.seen) %}
+    {% set m = e.event_date.strftime('%B %Y') %}
+    {% if m != ns.month %}{% set ns.month = m %}<h2 class="ev-month">{{ m }}</h2>{% endif %}
+    {% if root %}
+      {% set _ = ns.seen.append(root) %}
+      {% set left = series_left[root] - 1 %}
+      {{ row(e, (' · ' ~ left ~ ' more') if left else '') }}
+      {% if left %}
+      <button type="button" class="btn btn-ghost btn-sm ev-more-btn" data-expand="{{ root }}" aria-expanded="false">
+        <i class="fas fa-chevron-down"></i> Show the other {{ left }} {{ 'date' if left == 1 else 'dates' }}
+      </button>
+      <div class="ev-series-rest" data-rest="{{ root }}" hidden>
+        {% for x in upcoming if series_root(x) == root and x.id != e.id %}{{ row(x) }}{% endfor %}
+      </div>
+      {% endif %}
+    {% else %}
+      {{ row(e) }}
+    {% endif %}
+    {% endif %}
+  {% else %}<div class="card sw-empty">No upcoming events. Create one with “New event”.</div>{% endfor %}
 </div>
-<div id="tab-past" hidden>
+<div id="tab-past" class="ev-list" hidden>
   {% for e in past %}{{ row(e) }}{% else %}<div class="card sw-empty">No past events.</div>{% endfor %}
 </div>
 <p class="sw-muted" id="noMatch" hidden>No events match your search.</p>
@@ -59,16 +94,44 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   document.getElementById('tab-past').hidden = b.dataset.tab !== 'past';
   filter();
 });
+// A series' other dates fold under its next one; "Show the other N dates" opens them.
+document.querySelectorAll('[data-expand]').forEach(b => b.onclick = () => {
+  const rest = document.querySelector(`[data-rest="${b.dataset.expand}"]`);
+  rest.hidden = !rest.hidden;
+  b.setAttribute('aria-expanded', String(!rest.hidden));
+  const n = rest.querySelectorAll('.sw-event-row').length;
+  b.innerHTML = rest.hidden ? `<i class="fas fa-chevron-down"></i> Show the other ${n} ${n === 1 ? 'date' : 'dates'}`
+                            : '<i class="fas fa-chevron-up"></i> Hide the other dates';
+});
 function filter() {
   const q = document.getElementById('q').value.trim().toLowerCase();
+  const noRepeats = document.getElementById('hideRepeats').checked;
   let shown = 0;
+  document.querySelectorAll('.ev-list').forEach(l => l.classList.toggle('ev-searching', !!q));
+  // While searching, folded dates count too: their box opens if one of them matches.
+  document.querySelectorAll('[data-rest]').forEach(rest => {
+    if (q) rest.hidden = ![...rest.querySelectorAll('.sw-event-row')].some(r => r.dataset.search.includes(q));
+    else rest.hidden = document.querySelector(`[data-expand="${rest.dataset.rest}"]`).getAttribute('aria-expanded') !== 'true';
+  });
   document.querySelectorAll('.sw-event-row').forEach(r => {
-    const vis = !q || r.dataset.search.includes(q);
+    const vis = (!q || r.dataset.search.includes(q)) && !(noRepeats && r.dataset.series);
     r.hidden = !vis;
     if (vis && !r.closest('[hidden]')) shown++;
   });
-  document.getElementById('noMatch').hidden = !(q && !shown);
+  document.querySelectorAll('[data-expand]').forEach(b => { b.hidden = noRepeats; });
+  // a month heading with nothing left under it goes too
+  document.querySelectorAll('.ev-month').forEach(h => {
+    let n = h.nextElementSibling, any = false;
+    while (n && !n.classList.contains('ev-month')) { if (n.matches('.sw-event-row') && !n.hidden) any = true; n = n.nextElementSibling; }
+    h.hidden = !any;
+  });
+  document.getElementById('noMatch').hidden = !((q || noRepeats) && !shown);
 }
 document.getElementById('q').addEventListener('input', filter);
+document.getElementById('hideRepeats').addEventListener('change', () => {
+  filter();
+  try { localStorage.setItem('sw.events.hideRepeats', document.getElementById('hideRepeats').checked ? '1' : ''); } catch (e) {}
+});
+try { if (localStorage.getItem('sw.events.hideRepeats')) { document.getElementById('hideRepeats').checked = true; filter(); } } catch (e) {}
 </script>
 {% endblock %}
