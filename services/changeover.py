@@ -167,17 +167,28 @@ def diff(before: dict[str, Item] | str | None, after: dict[str, Item] | str | No
             'changes': sum(x['qty'] for x in add) + sum(x['qty'] for x in remove)}
 
 
+# A school or venue crew moves several of the same thing at once (24 chairs take a few minutes,
+# not 24 half-minutes), so each extra one adds only a little, up to a few minutes per kind.
+PER_KIND = 0.75             # minutes for each kind of thing that moves
+PER_EXTRA = 0.1             # each extra one of the same kind
+EXTRA_CAP = 2               # at most this much extra per kind
+PER_HEAVY = 4               # drums, piano, risers...
+MAX_SUGGESTED = 20
+
+
 def suggest_minutes(d: dict) -> int:
-    """A changeover length for a diff: a couple of minutes to reset, about a minute per kind of thing
-    that moves (half a minute for each extra one of it), three more for each heavy thing (drums,
-    piano, risers), rounded up to 5 minutes (5-30)."""
+    """A changeover length for a diff: two minutes to reset, about three quarters of a minute per
+    kind of thing that moves plus a little for each extra one of it (24 chairs is about 3 minutes),
+    four more for each heavy thing (drums, piano, risers), rounded up to 5 minutes (5-20). Only a
+    suggestion: the page and the run sheet say so, and the person confirms it before it's added."""
     moved = d['add'] + d['remove']
     if not moved:
         return 0
-    n = sum(1 + 0.5 * (x['qty'] - 1) for x in moved)
-    heavy = sum(1 for x in moved if any(h in x['name'].lower() for h in HEAVY))
-    mins = 2 + n + 3 * heavy
-    return int(min(30, max(5, math.ceil(mins / 5) * 5)))
+    n = sum(PER_KIND + min(EXTRA_CAP, PER_EXTRA * (x['qty'] - 1)) for x in moved)
+    heavy = sum(1 for x in moved if any(h in x['name'].lower() for h in HEAVY)
+                and not re.search(r'\bmic|microphone|\bdi\b|\bstool|\bstand', x['name'].lower()))   # a drum mic isn't heavy
+    mins = 2 + n + PER_HEAVY * heavy
+    return int(min(MAX_SUGGESTED, max(5, math.ceil(mins / 5) * 5)))
 
 
 def annotate(acts: list[dict]) -> list[dict]:

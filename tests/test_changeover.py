@@ -61,7 +61,9 @@ def test_suggested_length():
     assert co.suggest_minutes(co.diff('Mic', 'Mic\nMusic stand')) == 5  # small changes: 5 min minimum
     big = co.diff('Drums\nBass amp\nGuitar amp x2\nVocal mic x4', 'Piano\nVocal mic')
     assert 15 <= co.suggest_minutes(big) <= 30
-    assert co.suggest_minutes(co.diff('', '\n'.join(f'Thing {i} x5' for i in range(20)))) == 30
+    assert co.suggest_minutes(co.diff('', '\n'.join(f'Thing {i} x5' for i in range(20)))) == 20   # capped
+    # 24 chairs and 24 stands is a few minutes' work for a crew, not half an hour
+    assert co.suggest_minutes(co.diff('Vocal mic', 'Chairs x24\nMusic stands x24\nKick drum mic')) == 10
 
 
 def act(i, title, equipment='', quiet=False):

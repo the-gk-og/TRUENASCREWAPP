@@ -204,3 +204,20 @@ def test_use_must_belong_to_the_event(app, admin):
     ch = admin.post(f'/events/{e1}/inputs/channels', json={'source': 'Vocal'}).get_json()['id']
     r = admin.put(f'/events/{e1}/inputs/use', json={'channel_id': ch, 'act_id': act})
     assert r.status_code == 404
+
+
+def test_show_night_suggestions():
+    """QC: overhead mics aren't headsets, a kick mic isn't a kit, choir risers aren't mics, and
+    "All mics live" uses every channel."""
+    from services import input_list as il
+
+    def names(text):
+        return [n.name for n in il.parse_equipment(text)[0]]
+    assert names('2 overhead mics') == ['Overhead 1', 'Overhead 2']
+    assert names('Kick drum mic') == ['Kick']
+    assert names('3x choir mics\nChoir risers') == ['Choir 1', 'Choir 2', 'Choir 3']
+    assert names('Drums\nDrum riser\nMic stands x3') == ['Kick', 'Snare', 'OH L', 'OH R']
+    assert names('Headset mic') == ['Headset']
+    s = il.suggest([{'id': 1, 'performers': '', 'equipment': 'Vocal mic x2\nBacking track'},
+                    {'id': 2, 'performers': '', 'equipment': 'All mics live'}])
+    assert len(s.channels) == 3 and [p.channel for p in s.acts[2]] == [1, 2, 3] and 2 not in s.unknown

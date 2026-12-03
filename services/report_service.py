@@ -263,13 +263,15 @@ def _run(event):
             return ''
         text = _t(r['started_at'])
         if r['late'] is not None and round(r['late']):
-            text += f" ({'+' if r['late'] > 0 else '-'}{abs(int(round(r['late'])))})"
+            text += f" ({_signed(r['late'])})"
         if r['actual_length'] is not None:
             text += f"<br/>ran {_length(r['actual_length'])}"
         return Paragraph(text, S['small'])
 
     for act in p['acts']:
-        title = escape(act['title']) + (f"  <font size=8 color='#5b6472'>{escape(act['kind'].upper())}</font>" if act['kind'] else '')
+        # The type as a small tag, unless the title already says it ("Interval", type Interval)
+        show_kind = act['kind'] and act['kind'].strip().lower() not in act['title'].strip().lower()
+        title = escape(act['title']) + (f"  <font size=8 color='#5b6472'>{escape(act['kind'].upper())}</font>" if show_kind else '')
         what = [Paragraph(title, S['big'])]
         if act.get('performers'):
             what.append(Paragraph('<b>Who:</b> ' + escape(', '.join(act['performers'].split('\n'))), S['small']))
@@ -299,7 +301,7 @@ def _run(event):
         co = act.get('changeover')
         if co and co['changes']:                            # what changes on stage before the next act
             lines = [f"<b>Changeover to {escape(co['to_title'])}</b>"
-                     + (f" (about {co['minutes']} min)" if co['gap_id'] is None and co['minutes'] else '')]
+                     + (f" (suggested: about {co['minutes']} min, not in the plan)" if co['gap_id'] is None and co['minutes'] else '')]
             for label, key in (('On', 'add'), ('Off', 'remove'), ('Stays', 'keep')):
                 if co[key]:
                     lines.append(f"<b>{label}:</b> " + escape(', '.join(x['text'] for x in co[key])))
@@ -321,6 +323,9 @@ def _run(event):
             total += f' {n} item{"" if n == 1 else "s"} ha{"s" if n == 1 else "ve"} no length, so the times after {"it" if n == 1 else "them"} are early.'
         if p['drift'] is not None:
             total += f" On the night: {_signed(p['drift'])}."
+        if p.get('skipped'):
+            names = ', '.join(a['title'] for a in p['skipped'])
+            total += f" Not run: {names}."
         out += [Spacer(1, 6), Paragraph(escape(total), S['small'])]
     return out
 

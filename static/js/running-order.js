@@ -59,8 +59,26 @@
     if (busy) return;
     busy = true;
     try { const r = await fn(); if (r && r.acts) load(r); else await refresh(); }
-    catch (err) { if (err !== SW.CANCEL) SW.toast(err.message, 'error'); }
+    catch (err) {
+      if (err && err.payload && err.payload.acts) load(err.payload);    // out of date: show what's true now
+      if (err !== SW.CANCEL) SW.toast(err.message, 'error');
+    }
     finally { busy = false; }
+  }
+  const LONG_UNDO = 30000;                     // a live show: time to look away and still undo
+  // After Go / End / Clear times: say what happened, with Undo (the same Undo as the show caller)
+  function liveUndoToast() {
+    if (!P.undo_what) return;
+    const expect = P.undo_what;
+    SW.toast(expect, 'ok', { action: 'Undo', duration: LONG_UNDO, onAction: () => undoLive(expect) });
+  }
+  async function undoLive(expect) {
+    await whenIdle();
+    mutate(async () => {
+      const r = await SW.api('POST', `/events/${CFG.eventId}/running-order/undo`, expect ? { expect } : {});
+      SW.toast(`Undone: ${r.undone}`);
+      return r;
+    });
   }
 
   /* ---------------------------------------------------------------- drawing */
@@ -70,7 +88,7 @@
     if (r.live) parts.push(`<span class="sw-chip ${lateClass(r.late || 0)}"><i class="fas fa-circle ro-dot"></i>On since ${clock(r.started_at)}${r.late != null && Math.round(r.late) ? ` · ${late(r.late)}` : ''}</span>`);
     else {
       const over = r.length != null && r.actual_length != null ? r.actual_length - r.length : null;
-      parts.push(`<span class="sw-chip plain" title="Actual start and length">Started ${clock(r.started_at)}${r.late != null && Math.round(r.late) ? ` (${Math.round(r.late) > 0 ? '+' : '−'}${Math.abs(Math.round(r.late))})` : ''}`
+      parts.push(`<span class="sw-chip plain" title="Actual start and length">Started ${clock(r.started_at)}${r.late != null && Math.round(r.late) ? ` (${late(r.late)})` : ''}`
         + `${r.actual_length != null ? ` · ran ${r.actual_length < 1 ? mmss(r.actual_length * 60000) : len(r.actual_length)}` : ''}</span>`);
       if (over != null && Math.round(over) >= 1) parts.push(`<span class="sw-chip ${lateClass(over)}">${Math.round(over)} min over</span>`);
     }
@@ -200,7 +218,19 @@
       b.querySelector('span').textContent = !nxt ? 'Nothing left' : P.started ? `Next: ${nxt.title}` : `Start the show: ${nxt.title}`;
       document.getElementById('roStop').hidden = !P.live;
       document.getElementById('roReset').hidden = !P.started;
+      let u = document.getElementById('roUndo');
+      if (!u) {
+        u = document.createElement('button');
+        u.className = 'btn btn-ghost'; u.id = 'roUndo'; u.type = 'button';
+        u.innerHTML = '<i class="fas fa-rotate-left"></i><span></span>';
+        u.addEventListener('click', () => undoLive(P.undo_what));
+        ctl.appendChild(u);
+      }
+      u.hidden = !P.undo_what;
+      u.querySelector('span').textContent = P.undo_what ? `Undo ${P.undo_what}` : 'Undo';
+      u.title = 'Take back the last Go, End or Clear times, from here or the show caller';
     }
+    schedulePoll();
   }
   function tickClock() {
     const el = document.getElementById('roElapsed'), cur = P.current_id ? byId(P.current_id) : null;
@@ -345,13 +375,23 @@
     if (!row) return;
     const what = row.parent_id ? `the song “${row.title}”` : row.songs.length
       ? `“${row.title}” and its ${row.songs.length} song${row.songs.length === 1 ? '' : 's'}` : `“${row.title}”`;
-    return mutate(async () => {
-      const r = await SW.api('DELETE', `/events/crew-run/${id}/delete`);
-      SW.undoToast(`Deleted ${what}`, async () => {
-        await whenIdle();
-        mutate(async () => { const p = await SW.api('POST', `/events/${CFG.eventId}/crew-run/restore`, { item: r.undo }); SW.toast('Put back'); return p; });
+    // A row that's on now, or has run, holds the night's recorded times: ask first
+    const rows = [row, ...(row.songs || [])];
+    const isLive = rows.some((x) => x.live), ran = rows.some((x) => x.started_at);
+    return (async () => {
+      if (isLive || ran) {
+        const msg = isLive ? `${row.title} is on now. Delete it? Every screen following the show will move on, and its recorded times go with it.`
+          : `${row.title} has already run. Delete it and its recorded times?`;
+        if (!(await SW.confirm(msg, { danger: true, okText: 'Delete' }))) return;
+      }
+      return mutate(async () => {
+        const r = await SW.api('DELETE', `/events/crew-run/${id}/delete`);
+        SW.toast(`Deleted ${what}`, 'ok', { action: 'Undo', duration: ran ? LONG_UNDO : 10000, onAction: async () => {
+          await whenIdle();
+          mutate(async () => { const p = await SW.api('POST', `/events/${CFG.eventId}/crew-run/restore`, { item: r.undo }); SW.toast('Put back'); return p; });
+        } });
       });
-    });
+    })();
   }
 
   // Delete every act and song; the toast's Undo puts the whole running order back
@@ -359,13 +399,15 @@
     const acts = P.acts.length, songs = P.acts.reduce((n, a) => n + a.songs.length, 0);
     if (!acts) { SW.toast('The running order is already empty'); return; }
     const what = `all ${acts} act${acts === 1 ? '' : 's'}` + (songs ? ` and ${songs} song${songs === 1 ? '' : 's'}` : '');
-    if (!(await SW.confirm(`Delete ${what} from the running order?`, { danger: true, okText: 'Delete all' }))) return;
+    const warn = P.live ? '\n\nThe show is running: every screen following it will stop, and all the recorded times go too.'
+      : P.started ? '\n\nThe times recorded on the night go too.' : '';
+    if (!(await SW.confirm(`Delete ${what} from the running order?${warn}`, { danger: true, okText: 'Delete all' }))) return;
     return mutate(async () => {
       const r = await SW.api('DELETE', `/events/${CFG.eventId}/running-order`);
-      SW.undoToast(`Deleted ${what}`, async () => {
+      SW.toast(`Deleted ${what}`, 'ok', { action: 'Undo', duration: LONG_UNDO, onAction: async () => {
         await whenIdle();
         mutate(async () => { const p = await SW.api('POST', `/events/${CFG.eventId}/running-order/restore-all`, { items: r.undo }); SW.toast('Put back'); return p; });
-      });
+      } });
       return r;
     });
   }
@@ -377,7 +419,13 @@
         const el = list.querySelector(`.ro-act[data-id="${r.id}"]`);
         if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('ro-flash'); }
       });
-      SW.toast('Duplicated: rename the copy by clicking its title');
+      const copy = (r.acts || []).find((a) => a.id === r.id);
+      SW.toast(`Duplicated${r.next_id === r.id ? ': the copy is Next now' : ''}. Rename it by clicking its title`, 'ok', {
+        action: 'Undo', duration: 15000, onAction: async () => {
+          await whenIdle();
+          mutate(async () => { await SW.api('DELETE', `/events/crew-run/${r.id}/delete`); SW.toast('Copy removed'); });
+        } });
+      void copy;
       return r;
     });
   }
@@ -466,7 +514,15 @@
   }
 
   /* ---------------------------------------------------------------- live */
-  const go = (id) => mutate(() => SW.api('POST', `/events/${CFG.eventId}/running-order/go`, id ? { item_id: id } : {}));
+  // A row's Start is a Go to; Next sends the row this page showed, so a stale page can't restart an act
+  const go = (id) => mutate(async () => {
+    const nxt = P.next_id;
+    const r = await SW.api('POST', `/events/${CFG.eventId}/running-order/go`,
+      id ? { mode: 'goto', item_id: id } : { mode: 'next', item_id: nxt });
+    load(r);
+    liveUndoToast();
+    return r;
+  });
 
   RO.refresh = () => refresh();
   RO.init = function (cfg) {
@@ -530,22 +586,40 @@
 
     RO.actions = {
       'ro-next': () => go(null),
-      'ro-stop': () => mutate(() => SW.api('POST', `/events/${CFG.eventId}/running-order/stop`, {})),
+      'ro-stop': async () => {
+        const cur = P.current_id ? byId(P.current_id) : null;
+        if (!(await SW.confirm(`End ${cur ? `\u201c${cur.title}\u201d` : 'what\u2019s on now'}? Nothing will be on stage until the next Go.`, { okText: 'End' }))) return;
+        mutate(async () => { const r = await SW.api('POST', `/events/${CFG.eventId}/running-order/stop`, {}); load(r); liveUndoToast(); return r; });
+      },
       'ro-reset': async () => {
         if (!(await SW.confirm('Clear the actual start times? The running order itself stays.', { okText: 'Clear times' }))) return;
-        mutate(() => SW.api('POST', `/events/${CFG.eventId}/running-order/reset`, {}));
+        mutate(async () => { const r = await SW.api('POST', `/events/${CFG.eventId}/running-order/reset`, {}); load(r); liveUndoToast(); return r; });
       },
       'paste-run': paste,
       'copy-run': copyText,
       'clear-run': clearAll,
     };
 
-    // Other people's phones follow the show: refresh while the tab is open and the show is on
-    poll = setInterval(() => {
-      const pane = list.closest('.ev-pane');
-      if (document.hidden || (pane && pane.hidden) || busy || editing || menu) return;
-      if (document.activeElement && document.activeElement.closest('#runList, #runQuick')) return;
-      refresh();
-    }, 20000);
+    schedulePoll();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) schedulePoll(true); });
   };
+
+  // Other people's phones follow the show: every 3 s while it's running (between Go and the end),
+  // every 20 s otherwise, and only while the tab is open and nobody is typing in the list.
+  const FAST_POLL = 3000, SLOW_POLL = 20000;
+  function schedulePoll(now) {
+    if (!list) return;
+    clearTimeout(poll);
+    const fast = P && P.started && !P.finished;
+    poll = setTimeout(async () => {
+      const pane = list.closest('.ev-pane');
+      const idle = !(document.hidden || (pane && pane.hidden) || busy || editing || menu
+        || (document.activeElement && document.activeElement.closest('#runList, #runQuick')));
+      if (idle) {
+        try { load(await SW.api('GET', `/events/${CFG.eventId}/running-order`)); return; }   // load() schedules the next
+        catch (e) { /* offline: try again later */ }
+      }
+      schedulePoll();
+    }, now ? 50 : fast ? FAST_POLL : SLOW_POLL);
+  }
 })();

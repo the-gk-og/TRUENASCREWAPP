@@ -1395,17 +1395,47 @@ def reorder_crew_run_items(event_id):
 @crew_required
 @manager_required
 def running_order_go(event_id):
-    """Start a row now ({"item_id": n}), or the next one in the order when no id is given."""
+    """Start a row now.
+
+    {"mode": "next" | "skip" | "back" | "goto", "item_id": n}. For next, skip and back the
+    item_id is what the screen showed: if the show has moved on since (another device, a repeat
+    tap, a screen that missed an update) it's refused with 409 and the fresh running order, so a
+    stale screen never restarts an act. "goto" (and an item_id with no mode, as older pages send)
+    starts any row that isn't on now. No item_id and no mode: the next row."""
     event = Event.query.get_or_404(event_id)
-    item_id = body().get('item_id')
-    if item_id in (None, ''):
-        item_id = running_order.plan(event)['next_id']
-        if item_id is None:
-            raise ApiError('Nothing left in the running order')
+    data = body()
+    mode = str(data.get('mode') or ('goto' if data.get('item_id') not in (None, '') else 'next')).lower()
+    if mode not in ('next', 'skip', 'back', 'goto'):
+        raise ApiError('Unknown action')
+    item_id = data.get('item_id')
+    p = running_order.plan(event)
+
+    def stale(message):
+        raise ApiError(message, 409, stale=True, **running_order.to_json(p))
+
+    expected = {'next': p['next_id'], 'skip': p['skip_id'], 'back': p['back_id']}.get(mode)
+    if mode != 'goto':
+        if expected is None:
+            raise ApiError({'next': 'Nothing left in the running order', 'skip': 'Nothing to skip to',
+                            'back': 'Nothing to go back to'}[mode])
+        if item_id in (None, ''):
+            item_id = expected
+        elif item_id != expected:
+            row = db.session.get(CrewRunItem, item_id) if isinstance(item_id, int) else None
+            title = row.title if row and row.event_id == event_id else 'that'
+            state = 'is already on' if row and row.started_at and not row.ended_at else \
+                'has already run' if row and row.started_at else 'isn\u2019t next any more'
+            stale(f'Not started: \u201c{title}\u201d {state}. The screen has been brought up to date: check it and press again.')
     item = db.session.get(CrewRunItem, item_id) if isinstance(item_id, int) else None
     if not item or item.event_id != event_id:
         raise ApiError('That item is not in this running order', 404)
-    running_order.go(item)
+    if mode == 'back':
+        running_order.back(event_id)
+    else:
+        if item.started_at and not item.ended_at:
+            stale(f'\u201c{item.title}\u201d is already on.')
+        what = {'next': 'Go', 'skip': 'Skip to', 'goto': 'Go to'}[mode]
+        running_order.go(item, what=f'{what}: {item.title}')
     db.session.commit()
     return jsonify({'success': True, **_order_json(event)})
 
