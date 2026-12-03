@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Manage equipment — ShowWise{% endblock %}
 
+{% block head_extra %}
+<style>
+#mTable code { white-space: nowrap; }
+.m-import-report { margin-top: .9rem; }
+.m-import-report ul { margin: .4rem 0 0; padding-left: 1.1rem; max-height: 16rem; overflow: auto; }
+.m-import-report li.error { color: var(--danger); }
+@media (max-width: 640px) {
+    #mTable .m-hide-sm { display: none; }
+    #mTable td, #mTable th { padding-left: .4rem; padding-right: .4rem; }
+}
+</style>
+{% endblock %}
 {% block content %}
 <div class="gear">
     <a class="sw-crumb" href="{{ url_for('equipment.equipment_list') }}"><i class="fas fa-arrow-left"></i> Equipment</a>
@@ -37,7 +49,7 @@
         </div>
         <div class="sw-table-wrap">
             <table class="sw-table" id="mTable">
-                <thead><tr><th style="width:2.2rem"></th><th>Name</th><th>Code</th><th>Tracked</th><th class="num">Owned</th><th></th></tr></thead>
+                <thead><tr><th style="width:2.2rem"></th><th>Name</th><th>Code</th><th class="m-hide-sm">Tracked</th><th class="num">Owned</th><th class="m-hide-sm"></th></tr></thead>
                 <tbody id="mRows"></tbody>
             </table>
         </div>
@@ -49,17 +61,19 @@
         <div class="gear-manage-io">
             <div>
                 <label class="btn btn-secondary"><i class="fas fa-file-arrow-up"></i> Import CSV<input type="file" id="mCsv" accept=".csv" class="sr-only"></label>
-                <p class="sw-hint">Adds equipment from a spreadsheet. Rows whose code already exists are skipped.</p>
+                <p class="sw-hint">Adds equipment from a spreadsheet (comma or semicolon separated, Excel’s “CSV UTF-8” is fine).
+                    A row whose code already exists updates that item. You see what happened to every row.</p>
             </div>
             <div>
                 <button type="button" class="btn btn-secondary" id="mExport"><i class="fas fa-file-arrow-down"></i> Export CSV</button>
-                <p class="sw-hint">Downloads the whole equipment list.</p>
+                <p class="sw-hint">A full backup: every item’s asset tag, serial number, status and case. Import it back and the printed labels still match.</p>
             </div>
             <div>
                 <button type="button" class="btn btn-secondary" id="mTemplate"><i class="fas fa-file-lines"></i> Download template</button>
                 <p class="sw-hint">An example file with the right columns to fill in.</p>
             </div>
         </div>
+        <div class="m-import-report sw-notice info" id="mCsvReport" hidden aria-live="polite"></div>
     </section>
 </div>
 {% endblock %}
@@ -86,9 +100,9 @@
             <td><input type="checkbox" data-sel="${it.id}" ${selected.has(it.id) ? 'checked' : ''} aria-label="Select ${esc(it.name)}"></td>
             <td><a href="/equipment/${it.id}"><strong>${esc(it.name)}</strong></a><span class="sub">${esc(it.category || '')}</span></td>
             <td><code>${esc(it.barcode)}</code></td>
-            <td>${it.tracking === 'individual' ? 'Each item' : 'By count'}</td>
+            <td class="m-hide-sm">${it.tracking === 'individual' ? 'Each item' : 'By count'}</td>
             <td class="num">${it.summary.owned}</td>
-            <td class="actions"><a class="btn btn-secondary btn-sm" href="/equipment/${it.id}">Open</a></td>
+            <td class="actions m-hide-sm"><a class="btn btn-secondary btn-sm" href="/equipment/${it.id}">Open</a></td>
         </tr>`).join('') || (items.length ? '<tr><td colspan="6">Nothing matches.</td></tr>' : '');
         $('#mTable').parentNode.hidden = !items.length;
         $('#mEmpty').hidden = !!items.length;
@@ -152,12 +166,7 @@
     }
     $('#mTemplate').addEventListener('click', () =>
         download('equipment_template.csv', 'barcode,name,quantity_owned,tracking,category,location,notes\nMIC,Shure SM58,6,individual,Audio,Rack A,One label per mic\nGAFF,Gaffer tape,12,bulk,Consumables,Workshop,Counted only'));
-    $('#mExport').addEventListener('click', () => {
-        const rows = [['barcode', 'name', 'quantity_owned', 'tracking', 'category', 'location', 'notes']];
-        items.forEach(e => rows.push([e.barcode, e.name, e.summary.owned, e.tracking, e.category || '', e.location || '', e.notes || '']));
-        download(`equipment_${new Date().toISOString().slice(0, 10)}.csv`,
-            rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n'));
-    });
+    $('#mExport').addEventListener('click', () => { location.href = '/equipment/export.csv'; });
     $('#mCsv').addEventListener('change', async e => {
         const file = e.target.files[0]; e.target.value = '';
         if (!file) return;
@@ -166,8 +175,15 @@
             const res = await fetch('/equipment/import-csv', { method: 'POST', body: fd });
             const j = await res.json();
             if (!res.ok || j.error) throw new Error(j.error || 'Import failed');
-            SW.toast(`Imported ${j.imported}, skipped ${j.skipped} (already there or incomplete)`);
-            if (j.imported) setTimeout(() => location.reload(), 1200);
+            const parts = [`${j.imported} added`, `${j.updated} updated`, `${j.skipped} skipped`].concat(j.failed ? [`${j.failed} not imported`] : []);
+            SW.toast(parts.join(', '), j.failed ? 'error' : 'success');
+            const word = { added: 'Added', updated: 'Updated', skipped: 'Skipped', error: 'Not imported' };
+            const box = $('#mCsvReport');
+            box.className = `m-import-report sw-notice ${j.failed ? 'warn' : 'info'}`;
+            box.innerHTML = `<strong>${esc(file.name)}: ${esc(parts.join(', '))}</strong>
+                ${j.rows.length ? `<ul>${j.rows.map(r => `<li class="${r.outcome}">Row ${r.row} <code>${esc(r.code)}</code>: ${word[r.outcome]}${r.message ? ` · ${esc(r.message)}` : ''}</li>`).join('')}</ul>` : ''}
+                ${j.imported || j.updated ? '<button type="button" class="btn btn-secondary btn-sm" onclick="location.reload()">Refresh the list</button>' : ''}`;
+            box.hidden = false;
         } catch (ex) { SW.toast(ex.message, 'error'); }
     });
 

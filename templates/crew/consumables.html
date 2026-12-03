@@ -43,7 +43,7 @@
 
 <div class="sw-table-wrap">
     <table class="sw-table" id="cTable">
-        <thead><tr><th>Item</th><th class="cons-hide-sm">Category</th><th class="cons-hide-sm">Where</th><th class="num">In stock</th><th class="actions">Quick</th></tr></thead>
+        <thead><tr><th>Item</th><th class="cons-hide-sm">Category</th><th class="cons-hide-sm">Where</th><th class="num">In stock</th><th class="actions">Take or put back one</th></tr></thead>
         <tbody>
         {% for c in items %}
         <tr data-id="{{ c.id }}" data-cat="{{ c.category or '' }}" data-low="{{ 1 if c.is_low else 0 }}"
@@ -51,13 +51,13 @@
             class="{{ 'cons-low' if c.is_low }}">
             <td><a class="cons-name" href="{{ url_for('consumables.consumable_detail', cid=c.id) }}">{{ c.name }}</a>
                 <span class="pill bad" data-lowpill {{ 'hidden' if not c.is_low }}>Low</span>
-                <span class="sub">{% if c.low_threshold %}Alert at {{ c.low_threshold }}{% else %}No low-stock alert{% endif %}</span></td>
+                <span class="sub">{% if c.low_threshold %}Low when {{ c.low_threshold }} or fewer left{% else %}No low-stock warning{% endif %}</span></td>
             <td class="cons-hide-sm">{{ c.category or '—' }}</td>
             <td class="cons-hide-sm">{{ c.location or '—' }}</td>
             <td class="num"><span class="cons-qty" data-qty>{{ c.quantity }}</span> <small class="sub" style="display:inline">{{ c.unit or 'each' }}</small></td>
             <td class="actions"><span class="cons-step">
-                <button type="button" class="btn btn-secondary btn-sm" data-step="use" aria-label="Use one {{ c.name }}" title="Use 1">−1</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-step="restock" aria-label="Put back one {{ c.name }}" title="Restock 1">+1</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-step="use" aria-label="Take one {{ c.name }}" title="Take one out of stock"><i class="fas fa-minus" aria-hidden="true"></i> Take 1</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-step="restock" aria-label="Put one {{ c.name }} back" title="Put one back in stock"><i class="fas fa-plus" aria-hidden="true"></i> Put 1 back</button>
             </span></td>
         </tr>
         {% endfor %}
@@ -133,15 +133,17 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (e) { SW.toast(e.message, 'error'); }
     }
 
-    // Quick −1 / +1 from the list
+    // Take 1 / Put 1 back from the list (counted against today's event, if there is one)
+    const DEFAULT_EVENT = {{ default_event|tojson }};
     document.querySelectorAll('#cTable [data-step]').forEach(function (b) {
         b.addEventListener('click', async function () {
             const tr = b.closest('tr'), id = tr.dataset.id;
             b.disabled = true;
             try {
-                const r = await SW.api('POST', `/consumables/${id}/${b.dataset.step}`, { amount: 1 });
+                const r = await SW.api('POST', `/consumables/${id}/${b.dataset.step}`, { amount: 1, event_id: DEFAULT_EVENT && DEFAULT_EVENT.id });
                 showItem(tr, r.item);
-                SW.toast(`${b.dataset.step === 'use' ? 'Took' : 'Put back'} 1 ${r.item.name} · ${r.item.quantity} left`, 'ok', {
+                const forEv = DEFAULT_EVENT && b.dataset.step === 'use' ? ` for ${DEFAULT_EVENT.title}` : '';
+                SW.toast(`${b.dataset.step === 'use' ? 'Took' : 'Put back'} 1 ${r.item.name}${forEv} · ${r.item.quantity} left`, 'ok', {
                     action: { label: 'Undo', onClick: () => undo(tr, r.movement.id) },
                 });
             } catch (e) { SW.toast(e.message, 'error'); }

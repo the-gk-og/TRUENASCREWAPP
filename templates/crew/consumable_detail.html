@@ -5,6 +5,14 @@
 <style>
     .cd-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
     @media (min-width: 900px) { .cd-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); } }
+    /* History on a phone: no sideways scrolling, the "who / what for" column wraps */
+    @media (max-width: 560px) {
+        .cd-history { table-layout: fixed; width: 100%; }
+        .cd-history th, .cd-history td { padding: .45rem .3rem; word-break: break-word; }
+        .cd-history th:nth-child(1) { width: 4.2rem; } .cd-history th:nth-child(2) { width: 4.6rem; }
+        .cd-history th:nth-child(4) { width: 2.6rem; } .cd-history th:nth-child(5) { width: 3.9rem; }
+        .cd-history .actions .btn { padding: .3rem .45rem; }
+    }
     .cd-stock { display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
     .cd-stock .n { font-size: 3rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-primary); }
     .cd-stock .u { font-size: 1.1rem; color: var(--text-secondary); }
@@ -57,7 +65,7 @@
         <div class="form-group">
             <label for="cdEvent">For event</label>
             <select id="cdEvent" class="sw-input">
-                <option value="">No event</option>
+                <option value="">Not for an event</option>
                 {% for e in events %}<option value="{{ e.id }}" {{ 'selected' if e.id == default_event }}>{{ e.title }} · {{ e.event_date.strftime('%d %b') }}</option>{% endfor %}
             </select>
         </div>
@@ -66,8 +74,8 @@
             <input type="text" id="cdNote" class="sw-input" maxlength="300" placeholder="e.g. marking out the stage">
         </div>
         <div class="cd-go">
-            <button type="button" class="btn btn-primary" data-act="use"><i class="fas fa-minus"></i> Use</button>
-            <button type="button" class="btn btn-secondary" data-act="restock"><i class="fas fa-plus"></i> Restock</button>
+            <button type="button" class="btn btn-primary" data-act="use"><i class="fas fa-minus"></i> Take from stock</button>
+            <button type="button" class="btn btn-secondary" data-act="restock"><i class="fas fa-plus"></i> Put back or restock</button>
         </div>
 
         <dl class="cd-facts">
@@ -81,7 +89,7 @@
         <div class="card-header"><h2 class="card-title">History</h2></div>
         {% if history %}
         <div class="sw-table-wrap" style="border:0">
-            <table class="sw-table">
+            <table class="sw-table cd-history">
                 <thead><tr><th>When</th><th>Change</th><th>Who / what for</th><th class="num">Left</th><th></th></tr></thead>
                 <tbody>
                 {% for m in history %}
@@ -163,7 +171,7 @@ document.addEventListener('DOMContentLoaded', function () {
             { name: 'name', label: 'Name', required: true },
             { name: 'category', label: 'Category', half: true },
             { name: 'unit', label: 'Counted in', half: true },
-            { name: 'low_threshold', label: 'Low-stock alert at', type: 'number', half: true, min: 0, hint: '0 for never' },
+            { name: 'low_threshold', label: 'Warn admins when this many are left', type: 'number', half: true, min: 0, hint: '0 for never' },
             { name: 'reorder_qty', label: 'Usually buy', type: 'number', half: true, min: 1 },
             { name: 'location', label: 'Where it lives', half: true },
             { name: 'supplier', label: 'Supplier', half: true },

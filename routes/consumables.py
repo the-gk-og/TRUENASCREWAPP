@@ -183,14 +183,19 @@ def _event_choices(now=None):
 
 
 def _default_event(events, now=None):
-    """Today's event, if there is one."""
+    """The event stock is most likely for: one on today, else one starting in the next two days
+    (prep and bump-in), else one that finished yesterday (bump-out)."""
     now = now or datetime.now()
     today = now.date()
     for e in events:
         end = (e.event_end_date or e.event_date).date()
         if e.event_date.date() <= today <= end:
             return e.id
-    return None
+    soon = [e for e in events if today < e.event_date.date() <= today + timedelta(days=2)]
+    if soon:
+        return soon[0].id
+    just = [e for e in events if (e.event_end_date or e.event_date).date() == today - timedelta(days=1)]
+    return just[-1].id if just else None
 
 
 def _qr_data_uri(text):
@@ -213,7 +218,10 @@ def _qr_data_uri(text):
 def consumables_list():
     items = Consumable.query.order_by(func.lower(Consumable.category), func.lower(Consumable.name)).all()
     categories = sorted({c.category for c in items if c.category}, key=str.lower)
+    events = _event_choices()
+    ev = db.session.get(Event, _default_event(events)) if _default_event(events) else None
     return render_template('crew/consumables.html', items=items, items_json=[_item_dict(c) for c in items],
+                           default_event={'id': ev.id, 'title': ev.title} if ev else None,
                            categories=categories, low_count=sum(1 for c in items if c.is_low))
 
 

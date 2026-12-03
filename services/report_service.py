@@ -21,6 +21,7 @@ PDF_PARTS = {
     'team':     'Team and shifts',
     'schedule': 'Schedule',
     'run':      'Running order',
+    'gear':     'Gear',
     'tasks':    'Tasks',
     'notes':    'Notes',
     'callsheet': 'Call sheet',      # who arrives when: asked for by name, not part of the whole pack
@@ -354,6 +355,40 @@ def _callsheet(event):
     return out
 
 
+def _gear(event):
+    """The pick list (with the items allocated) and what actually went out and came back."""
+    from models import PickListItem, UnitCheckout, BulkCheckout
+    from services.gear_bookings import line_qty
+    out = []
+    lines = PickListItem.query.filter_by(event_id=event.id).order_by(PickListItem.id).all()
+    if lines:
+        rows = [[_TickBox(bool(l.is_checked)), Paragraph(escape(l.item_name or ''), S['bold']), _p(str(line_qty(l))),
+                 _p(', '.join(u.asset_tag for u in l.units) or '')] for l in lines]
+        out.append(_table(['', 'Pick list', 'Qty', 'Items'], rows,
+                          [9 * mm, WIDTH - 9 * mm - 14 * mm - 60 * mm, 14 * mm, 60 * mm]))
+    else:
+        out.append(_nothing('Nothing on the pick list.'))
+    moves = []
+    for c in UnitCheckout.query.filter_by(event_id=event.id).order_by(UnitCheckout.checked_out_at).all():
+        what = f'{c.unit.asset_tag} · {c.unit.equipment.name}' if c.unit else 'Item'
+        moves.append((c.checked_out_at, what, c.checked_out_by or '',
+                      f'Back {_t(c.returned_at)} {_d(c.returned_at)}' if c.returned_at else 'Still out'))
+    for b in BulkCheckout.query.filter_by(event_id=event.id).order_by(BulkCheckout.checked_out_at).all():
+        back = (f'{b.quantity_returned} back' + (f', {b.quantity - b.quantity_returned} written off' if b.returned_at and b.quantity_returned < b.quantity else '')
+                if b.returned_at else (f'{b.outstanding} still out' + (f', {b.quantity_returned} back' if b.quantity_returned else '')))
+        moves.append((b.checked_out_at, f'{b.quantity} × {b.equipment.name if b.equipment else "item"}',
+                      b.checked_out_by or '', back))
+    out.append(Spacer(1, 8))
+    if moves:
+        moves.sort(key=lambda m: m[0] or datetime.min)
+        rows = [[_p(f'{_d(m[0])} {_t(m[0])}'), Paragraph(escape(m[1]), S['bold']), _p(m[2]), _p(m[3])] for m in moves]
+        out.append(_table(['Out', 'What went', 'Taken by', 'Back'], rows,
+                          [28 * mm, WIDTH - 28 * mm - 32 * mm - 40 * mm, 32 * mm, 40 * mm]))
+    else:
+        out.append(_nothing('No gear has been scanned out for this event.'))
+    return out
+
+
 def _tasks(event):
     from routes.event_tasks import tasks_for_event
     tasks = tasks_for_event(event)
@@ -385,6 +420,7 @@ def _notes(event):
 
 _BUILD = {'overview': lambda e, end: _overview(e, end), 'team': lambda e, end: _team(e),
           'schedule': lambda e, end: _schedule(e), 'run': lambda e, end: _run(e),
+          'gear': lambda e, end: _gear(e),
           'tasks': lambda e, end: _tasks(e), 'notes': lambda e, end: _notes(e),
           'callsheet': lambda e, end: _callsheet(e)}
 

@@ -225,7 +225,8 @@
             before: openCheckoutId ? () => SW.api('POST', `/equipment/checkout/${openCheckoutId}/return`, {}) : null,
         });
         pause(false);
-        if (q) { showResult('warn', 'Taken out of use', `${unit.asset_tag} · ${unit.equipment_name || ''}`, [q.reason, 'Put it to one side. It can’t go out until someone has checked it.']); refresh(); }
+        if (q && q.minor) { showResult('info', 'Problem reported', `${unit.asset_tag} · ${unit.equipment_name || ''}`, [q.reason, 'It stays in use. The gear admins have been told.']); refresh(); }
+        else if (q) { showResult('warn', 'Taken out of use', `${unit.asset_tag} · ${unit.equipment_name || ''}`, [q.reason, 'Put it to one side. It can’t go out until someone has checked it.']); refresh(); }
     }
     const problemButton = (unit, eventId, cid) => ({ label: 'Report a problem', icon: 'triangle-exclamation', cls: 'btn-secondary', run: () => reportProblem(unit, eventId, cid) });
 
