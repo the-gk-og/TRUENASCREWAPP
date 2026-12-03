@@ -12,7 +12,11 @@
     .cons-name { font-weight: 600; color: var(--text-primary); text-decoration: none; }
     .cons-name:hover { color: var(--primary); }
     tr.cons-low td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
-    @media (max-width: 700px) { .cons-hide-sm { display: none; } }
+    @media (max-width: 700px) {
+        .cons-hide-sm { display: none; }
+        .cons-step { flex-direction: column; align-items: stretch; }
+        .cons-step .btn { white-space: nowrap; }
+    }
 </style>
 
 <header class="sw-head">
@@ -43,7 +47,7 @@
 
 <div class="sw-table-wrap">
     <table class="sw-table" id="cTable">
-        <thead><tr><th>Item</th><th class="cons-hide-sm">Category</th><th class="cons-hide-sm">Where</th><th class="num">In stock</th><th class="actions">Take or put back one</th></tr></thead>
+        <thead><tr><th>Item</th><th class="cons-hide-sm">Category</th><th class="cons-hide-sm">Where</th><th class="num">In stock</th><th class="actions">Take / put back</th></tr></thead>
         <tbody>
         {% for c in items %}
         <tr data-id="{{ c.id }}" data-cat="{{ c.category or '' }}" data-low="{{ 1 if c.is_low else 0 }}"

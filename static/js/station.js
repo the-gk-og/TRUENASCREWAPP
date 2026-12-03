@@ -274,11 +274,11 @@
     function shelfResult(c) {
         result('info', c.name, `Shelf label · ${c.quantity} ${c.unit} left${c.is_low ? ' · running low' : ''}`,
             c.location ? [`Lives in: ${c.location}`] : null, [
-            { label: 'Use 1', cls: 'btn-primary', icon: 'minus', run: async () => {
+            { label: 'Take 1', cls: 'btn-primary', icon: 'minus', run: async () => {
                 const r = await api('POST', `/station/api/consumable/${c.id}/use`, { amount: 1, event_id: eventId() });
                 if (!r.ok) { beep('err'); return result('err', 'That didn’t work', c.name, [r.data.error]); }
                 beep('ok'); logRow('ok', `Used 1 ${c.unit}: ${c.name}`);
-                result('ok', `Used 1 ${c.unit}`, `${c.name} · ${r.data.item.quantity} left`, null, [
+                result('ok', `Took 1 from stock`, `${c.name} · ${r.data.item.quantity} ${c.unit} left`, null, [
                     { label: 'Undo', icon: 'rotate-left', run: async () => {
                         const u = await api('POST', `/station/api/consumable/undo/${r.data.movement.id}`);
                         if (u.ok) { beep('warn'); result('idle', 'Undone', `${c.name} · ${u.data.item.quantity} left`); }

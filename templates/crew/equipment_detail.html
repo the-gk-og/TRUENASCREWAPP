@@ -13,7 +13,8 @@
     .gb-stack tr { padding: .55rem 0; border-bottom: 1px solid var(--border); }
     .gb-stack td { padding: .1rem 0; border: 0; text-align: left; }
     .gb-stack td[data-label] { display: flex; gap: .5rem; }
-    .gb-stack td[data-label]::before { content: attr(data-label); flex: 0 0 7.5rem; color: var(--text-secondary); font-size: .85rem; }
+    .gb-stack td[data-label]::before { content: attr(data-label); flex: 0 0 7.5rem; color: var(--text-secondary); font-size: .85rem; text-align: left; }
+    .gb-table.gb-stack td.num { text-align: left; justify-content: flex-start; }
     .gb-stack td.gb-tags { flex-wrap: wrap; }
 }
 </style>

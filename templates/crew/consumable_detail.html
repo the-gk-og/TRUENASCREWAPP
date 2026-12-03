@@ -21,7 +21,7 @@
     .cd-amount button { width: 48px; height: 48px; font-size: 1.3rem; }
     .cd-amount input { width: 90px; height: 48px; text-align: center; font-size: 1.3rem; font-weight: 700; }
     .cd-go { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .9rem; }
-    .cd-go .btn { min-height: 56px; font-size: 1.05rem; font-weight: 700; }
+    .cd-go .btn { min-height: 56px; font-size: 1.05rem; font-weight: 700; white-space: normal; min-width: 0; }
     .cd-facts { display: grid; grid-template-columns: auto 1fr; gap: .3rem .9rem; margin: .9rem 0 0; font-size: .92rem; }
     .cd-facts dt { color: var(--text-secondary); }
     .cd-facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -75,7 +75,7 @@
         </div>
         <div class="cd-go">
             <button type="button" class="btn btn-primary" data-act="use"><i class="fas fa-minus"></i> Take from stock</button>
-            <button type="button" class="btn btn-secondary" data-act="restock"><i class="fas fa-plus"></i> Put back or restock</button>
+            <button type="button" class="btn btn-secondary" data-act="restock"><i class="fas fa-plus"></i> Put back</button>
         </div>
 
         <dl class="cd-facts">

@@ -354,9 +354,9 @@
     function shelfResult(c) {
         const left = `${c.quantity} ${c.unit} left${c.is_low ? ' · running low' : ''}`;
         showResult('info', c.name, `Shelf label · ${left}`, c.location ? [`Lives in: ${c.location}`] : null, [
-            { label: `Use 1`, cls: 'btn-primary', icon: 'minus', run: async () => {
+            { label: 'Take 1', cls: 'btn-primary', icon: 'minus', run: async () => {
                 const r = await post(`/consumables/${c.id}/use`, { amount: 1, event_id: EVENT_ID });
-                if (r.ok) { beep('ok'); showResult('ok', `Used 1 ${c.unit}`, `${c.name} · ${r.data.item.quantity} left`, null,
+                if (r.ok) { beep('ok'); showResult('ok', `Took 1 from stock`, `${c.name} · ${r.data.item.quantity} ${c.unit} left`, null,
                     [{ label: 'Undo', icon: 'rotate-left', run: async () => {
                         const u = await post(`/consumables/movement/${r.data.movement.id}/undo`);
                         if (u.ok) { beep('warn'); showResult('idle', 'Undone', `${c.name} · ${u.data.item.quantity} left`); }
