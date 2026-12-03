@@ -67,7 +67,7 @@ def test_reminders_wait_until_email_is_set_up(app, admin):
 
 
 def test_duration_parsing():
-    cases = {'5 min': 5, '5': 5, '1h 30': 60, '1h 30m': 90, '1 hour': 60, '90s': 1.5, '2:30': 2.5,
+    cases = {'5 min': 5, '5': 5, '1h 30': 90, '1h 30m': 90, '1 hour': 60, '90s': 1.5, '2:30': 2.5,
              '1:02:30': 62.5, '4 mins': 4, '': None, 'a while': None}
     for text, want in cases.items():
         assert duration_minutes(text) == want, text

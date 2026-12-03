@@ -61,3 +61,12 @@ def use_venue_timezone(name: str | None = None) -> str | None:
     os.environ['TZ'] = name if path.startswith('/usr/') else f':{path}'
     time.tzset()
     return name
+
+
+def from_utc(utc):
+    """A timestamp stored as UTC (columns defaulting to datetime.utcnow) as the venue's wall-clock
+    time, the way every other time in ShowWise is shown. None stays None."""
+    if utc is None:
+        return None
+    from datetime import timezone
+    return utc.replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None)

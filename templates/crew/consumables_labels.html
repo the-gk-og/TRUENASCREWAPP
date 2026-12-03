@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Shelf labels — ShowWise</title>
+<title>Shelf labels - ShowWise</title>
 <style>
     /* Printed labels are always black on white, whatever the screen theme */
     body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #111; }
@@ -20,10 +20,11 @@
 </head>
 <body>
 <div class="bar">
+    <h1 style="font-size: 1.1rem; margin: 0 1rem 0 0;">Shelf labels</h1>
     <button type="button" onclick="window.print()">Print</button>
     <span>{{ labels|length }} label{{ '' if labels|length == 1 else 's' }}. Stick one on each shelf or box: scanning it opens the item so crew can take some or restock.</span>
 </div>
-<div class="grid">
+<main class="grid">
     {% for c, qr in labels %}
     <div class="label">
         <img src="{{ qr }}" alt="QR code for {{ c.name }}">
@@ -32,6 +33,6 @@
             <span>Scan to use or restock</span></div>
     </div>
     {% endfor %}
-</div>
+</main>
 </body>
 </html>

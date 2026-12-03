@@ -34,18 +34,7 @@
     const close = () => { box.hidden = true; on = -1; };
     const paint = () => box.querySelectorAll('.sw-gs-hit').forEach((a, i) => a.classList.toggle('on', i === on));
     // Wide enough to read on a phone: the box spans the screen (minus a gutter) instead of
-    // the search field, and each hit puts its detail line under the title.
-    // (Move these rules into showwise.css when that file is next edited.)
-    if (!document.getElementById('swGsWide')) {
-      const st = document.createElement('style');
-      st.id = 'swGsWide';
-      st.textContent = '.sw-gs-results.wide{width:min(520px,calc(100vw - 16px));right:auto}'
-        + '.sw-gs-results.wide .sw-gs-hit{flex-direction:column;align-items:stretch;gap:.1rem;padding:.55rem .75rem;min-height:44px;justify-content:center}'
-        + '.sw-gs-results.wide .sw-gs-hit small{margin-left:0;max-width:none;white-space:normal}'
-        + '.sw-gs-foot{display:flex;flex-wrap:wrap;gap:.25rem .9rem;padding:.6rem .75rem;border-top:1px solid var(--border);font-size:.88rem}'
-        + '.sw-gs-foot a{color:var(--primary);font-weight:600;text-decoration:none;padding:.35rem 0}';
-      document.head.appendChild(st);
-    }
+    // the search field, and each hit puts its detail line under the title (styles in showwise.css).
     const place = () => {
       box.classList.add('wide');
       const r = input.getBoundingClientRect(), vw = document.documentElement.clientWidth;

@@ -659,6 +659,54 @@ _HEADERS = {
     'notes':      ('notes', 'comments', 'other'),
 }
 
+# What a third column with no heading can be. Anything else there is kept as a note, not a type.
+_KINDS = {'band', 'act', 'headliner', 'support', 'changeover', 'interval', 'intermission', 'break', 'speech',
+          'mc', 'choir', 'dance', 'drama', 'solo', 'duo', 'ensemble', 'video', 'awards', 'other'}
+_TOTAL_ROW = re.compile(r'(?i)\s*(?:grand\s+)?totals?(?:\s+(?:time|length|running\s+time))?\s*:?\s*|\s*running\s+time\s*:?\s*')
+# A length at the end of a title: "(15 min)", "- 5 min", "20m", "(3:45)". It needs a unit or a colon,
+# so "Act 2" or "Year 9" stay as they are.
+_TITLE_LENGTHS = (
+    re.compile(r'\s*\(\s*([^()]*?)\s*\)\s*$'),
+    re.compile(r'\s+[-–—:,]\s*(\d[\d.:]*\s*[a-z]*(?:\s*\d{1,2})?)\s*$', re.I),
+    re.compile(r'\s+(\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?)(?:\s*\d{1,2})?)\s*$', re.I),
+)
+
+
+def split_title_length(title: str) -> tuple[str, str]:
+    """'The Openers (15 min)' -> ('The Openers', '15 min'); a title with no length comes back as is."""
+    from services.report_service import duration_minutes
+    for pat in _TITLE_LENGTHS:
+        m = pat.search(title or '')
+        if not m:
+            continue
+        cand = m.group(1).strip()
+        if (re.search(r'[a-z]', cand, re.I) or ':' in cand) and duration_minutes(cand) is not None:
+            rest = title[:m.start()].strip()
+            if rest:
+                return rest, cand
+    return title, ''
+
+
+def _plain_cells(cells: list[str]) -> dict:
+    """A row with no heading row: Name, then a length, a type and anything else (kept as notes)."""
+    from services.report_service import duration_minutes
+    got = {'title': cells[0] if cells else ''}
+    notes = []
+    for c in cells[1:]:
+        c = c.strip()
+        if not c:
+            continue
+        if 'duration' not in got and duration_minutes(c) is not None:
+            got['duration'] = c
+        elif 'kind' not in got and c.lower() in _KINDS:
+            got['kind'] = c
+        else:
+            notes.append(c)
+    if notes:
+        got['notes'] = ' · '.join(notes)
+    return got
+
+
 _TEXT_SONG = re.compile(r'^\s*[-•*–]\s*|^(?:\t|\s{2,})(?=\S)')    # a typed song line: "- Song" or indented
 _PLAIN_COLS = {0: 'title', 1: 'duration', 2: 'kind', 3: 'notes'}   # no header: Name | Length | Type | Notes
 
@@ -713,14 +761,18 @@ def parse_table(rows: list[list[str]], cols: dict[int, str] | None = None) -> li
     A row with one cell (often a merged "INTERVAL" row) is a segment of its own.
     """
     rows = [[str(c or '') for c in r] for r in rows if any(str(c or '').strip() for c in r)][:MAX_IMPORT_ROWS]
-    for i, r in enumerate(rows[:3] if cols is None else []):
+    plain = cols == 'plain'                       # no heading row: work out each cell (see _plain_cells)
+    if plain:
+        cols = None
+    for i, r in enumerate(rows[:3] if cols is None and not plain else []):
         if (m := _header_map(r)):
             cols, rows = m, rows[i + 1:]
             break
+    off = 0
     if cols is None:
+        plain = True
         numbered = sum(1 for r in rows if len(r) > 1 and re.fullmatch(r'\s*\d+[.)]?\s*', r[0]))
         off = 1 if rows and numbered >= max(1, len(rows) // 2) else 0
-        cols = {off + i: f for i, f in _PLAIN_COLS.items()}
 
     acts = []
     for r in rows:
@@ -731,7 +783,7 @@ def parse_table(rows: list[list[str]], cols: dict[int, str] | None = None) -> li
             for extra in title_lines[1:]:
                 act['songs'].append({'title': SONG_MARK.sub('', extra)})
         else:
-            got = {f: r[i] for i, f in cols.items() if i < len(r)}
+            got = _plain_cells(r[off:]) if plain else {f: r[i] for i, f in cols.items() if i < len(r)}
             title_lines = _lines(got.get('title', ''))
             if not title_lines:
                 continue
@@ -742,6 +794,13 @@ def parse_table(rows: list[list[str]], cols: dict[int, str] | None = None) -> li
                    'equipment': _join(got.get('equipment', '')),
                    'notes': _join(got.get('notes', '')),
                    'songs': [{'title': SONG_MARK.sub('', x)} for x in title_lines[1:] if SONG_MARK.sub('', x)]}
+        if _TOTAL_ROW.fullmatch(act['title']):
+            continue                                     # a "Total" row isn't an act
+        if not act.get('duration'):                      # "The Openers (15 min)": the length goes in Length
+            act['title'], act['duration'] = split_title_length(act['title'])
+        for song in act['songs']:
+            if not song.get('duration'):
+                song['title'], song['duration'] = split_title_length(song['title'])
         if not act.get('kind') and re.fullmatch(r'(?i)interval|intermission|break|changeover', act['title']):
             act['kind'] = act['title'].title()
         acts.append(act)
@@ -766,12 +825,14 @@ def parse_text(text: str) -> list[dict]:
         head, table = m, table[1:]
     for kind, cells in table:
         if kind == 'song' and acts:
-            acts[-1]['songs'].append({'title': cells[0], 'duration': cells[1] if len(cells) > 1 else '',
-                                      'notes': ' '.join(cells[2:])})
+            title, length = cells[0], cells[1] if len(cells) > 1 else ''
+            if not length:
+                title, length = split_title_length(title)
+            acts[-1]['songs'].append({'title': title, 'duration': length, 'notes': ' '.join(cells[2:])})
             continue
         if not head:
             cells[0] = re.sub(r'^\s*\d+[.)]\s+', '', cells[0])
-        acts += parse_table([cells], head or _PLAIN_COLS)
+        acts += parse_table([cells], head or 'plain')
     return acts
 
 

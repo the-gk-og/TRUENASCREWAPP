@@ -118,13 +118,16 @@ def claim_problem(swap: ShiftSwap, user: User, now: datetime | None = None) -> s
 
 
 def open_offers_for(user: User, now: datetime | None = None) -> list[ShiftSwap]:
-    """Open offers this user could claim, soonest shift first."""
+    """Open offers this user could claim (no clash, signed off), soonest shift first."""
     now = now or datetime.now()
     rows = (ShiftSwap.query.join(ShiftAssignment, ShiftSwap.assignment_id == ShiftAssignment.id)
             .join(Shift, ShiftAssignment.shift_id == Shift.id)
             .filter(ShiftSwap.status == 'open', Shift.shift_date > now)
             .order_by(Shift.shift_date).all())
-    return [s for s in rows if claim_problem(s, user, now) is None]
+    # Only offers they could actually take: claiming one that clashes with their own shifts fails,
+    # so don't show it (the claim still checks, in case their schedule changes in between)
+    return [s for s in rows if claim_problem(s, user, now) is None
+            and not find_conflicts(user.id, s.assignment.shift.shift_date, s.assignment.shift.shift_end_date)]
 
 
 def awaiting_approval() -> list[ShiftSwap]:

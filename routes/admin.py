@@ -44,6 +44,7 @@ from constants import DEFAULT_ORG, USER_ROLES
 from services.email_service import send_invite_email, send_html_email
 from services.settings_service import get_setting, set_setting
 from services.shift_notifications import build_decline_email
+from venue_time import from_utc
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -81,7 +82,7 @@ def serialize_user(user: User, tfa=None) -> dict:
         'user_role': user.user_role or 'crew', 'is_admin': bool(user.is_admin),
         'is_cast': bool(user.is_cast),
         'discord_username': user.discord_username or '',
-        'created_at': user.created_at.strftime('%d %b %Y') if user.created_at else '',
+        'created_at': from_utc(user.created_at).strftime('%d %b %Y') if user.created_at else '',   # stored UTC
         'tfa_enabled': bool(tfa and tfa.enabled),
         'force_2fa': bool(getattr(user, 'force_2fa_setup', False)),
     }

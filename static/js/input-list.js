@@ -80,16 +80,16 @@
     S.channels.forEach((c) => { if (c.channel != null) dup[c.channel] = (dup[c.channel] || 0) + 1; });
     const rows = S.channels.map((c) => `
       <tr class="${c.radio ? 'il-radio' : ''}">
-        <td class="il-ch ${dup[c.channel] > 1 ? 'il-dup' : ''}" ${dup[c.channel] > 1 ? 'title="Two channels have this number"' : ''}>${cell(c, 'channel', null, 'il-num')}</td>
-        <td>${cell(c, 'source')}</td>
-        <td>${cell(c, 'kind', 'ilKinds')}</td>
-        <td>${cell(c, 'stand', 'ilStands')}</td>
-        <td class="il-c">${MANAGE ? `<input type="checkbox" data-ch="${c.id}" data-field="radio" data-key="c${c.id}-radio" ${c.radio ? 'checked' : ''} aria-label="Radio mic">`
+        <td data-c="ch" class="il-ch ${dup[c.channel] > 1 ? 'il-dup' : ''}" ${dup[c.channel] > 1 ? 'title="Two channels have this number"' : ''}>${cell(c, 'channel', null, 'il-num')}</td>
+        <td data-c="source">${cell(c, 'source')}</td>
+        <td data-c="kind" data-label="Mic / DI">${cell(c, 'kind', 'ilKinds')}</td>
+        <td data-c="stand" data-label="Stand">${cell(c, 'stand', 'ilStands')}</td>
+        <td data-c="radio" data-label="Radio" class="il-c">${MANAGE ? `<input type="checkbox" data-ch="${c.id}" data-field="radio" data-key="c${c.id}-radio" ${c.radio ? 'checked' : ''} aria-label="Radio mic">`
           : (c.radio ? '<i class="fas fa-check" aria-label="Radio mic"></i>' : '')}</td>
-        ${MANAGE || S.channels.some((x) => x.equipment) ? `<td>${gearCell(c)}</td>` : ''}
-        <td>${cell(c, 'notes')}</td>
-        <td class="il-acts">${c.acts.map((n) => `<span class="sw-chip plain">${n}</span>`).join('')}</td>
-        ${MANAGE ? `<td class="actions"><button class="btn btn-ghost btn-icon" data-il="del" data-id="${c.id}" title="Delete channel ${esc(chName(c))}" aria-label="Delete channel"><i class="fas fa-trash"></i></button></td>` : ''}
+        ${MANAGE || S.channels.some((x) => x.equipment) ? `<td data-c="gear" data-label="Gear">${gearCell(c)}</td>` : ''}
+        <td data-c="notes" data-label="Notes">${cell(c, 'notes')}</td>
+        <td data-c="acts" data-label="Acts" class="il-acts">${c.acts.map((n) => `<span class="sw-chip plain">${n}</span>`).join('')}</td>
+        ${MANAGE ? `<td data-c="del" class="actions"><button class="btn btn-ghost btn-icon" data-il="del" data-id="${c.id}" title="Delete channel ${esc(chName(c))}" aria-label="Delete channel"><i class="fas fa-trash"></i></button></td>` : ''}
       </tr>`).join('');
     const gearHead = MANAGE || S.channels.some((x) => x.equipment) ? '<th>Gear</th>' : '';
     box.innerHTML = `<div class="sw-table-wrap"><table class="sw-table il-table">

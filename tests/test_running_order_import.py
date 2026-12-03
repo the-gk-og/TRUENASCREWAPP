@@ -101,3 +101,23 @@ def test_pdf_and_spreadsheet_carry_them(app, admin):
     assert r.status_code == 200, r.get_json()
     a = admin.get(f'/events/{eid2}/running-order').get_json()['acts'][0]
     assert (a['performers'], a['equipment']) == ('Sam', '2 mics')
+
+
+def test_lengths_in_titles_totals_and_plain_columns():
+    from services.running_order import parse_table, parse_text, split_title_length
+    from services.report_service import duration_minutes
+    assert duration_minutes('1h 15') == 75 and duration_minutes('1h') == 60
+    assert split_title_length('The Openers (15 min)') == ('The Openers', '15 min')
+    assert split_title_length('Changeover - 5 min') == ('Changeover', '5 min')
+    assert split_title_length('Interval 20m') == ('Interval', '20m')
+    for keep in ('Act 2', 'Year 9 Drama', 'Take 5', 'Dance Troupe - Hip hop'):
+        assert split_title_length(keep) == (keep, '')
+    acts = parse_text('Headliner\t30\tFull band\tDrum kit\nThe Openers (15 min) | | Band\n- First song (3:20)\nTotal | 45 min')
+    assert [a['title'] for a in acts] == ['Headliner', 'The Openers']                 # no "Total" act
+    assert acts[0]['duration'] == '30' and not acts[0].get('kind') and acts[0]['notes'] == 'Full band · Drum kit'
+    assert acts[1]['duration'] == '15 min' and acts[1]['kind'] == 'Band'
+    assert acts[1]['songs'][0] == {'title': 'First song', 'duration': '3:20', 'notes': ''}
+    table = parse_table([['Act', 'Name', 'Timing'], ['1', 'Concert Band', '15mins'], ['', 'Total', '45 mins'],
+                         ['', 'Interval (20 min)', '']])
+    assert [(a['title'], a['duration'], a.get('kind')) for a in table] == [
+        ('Concert Band', '15mins', ''), ('Interval', '20 min', 'Interval')]

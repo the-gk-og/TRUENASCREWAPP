@@ -456,7 +456,8 @@ def api_lookup(st, user):
 def _station_dict(st):
     status = 'revoked' if st.revoked_at else 'paired' if st.token_hash else \
         'waiting' if st.pairing_expires_at and st.pairing_expires_at > _utcnow() else 'not_paired'
-    fmt = lambda d: d.strftime('%d %b %Y, %H:%M') + ' UTC' if d else None
+    from venue_time import from_utc
+    fmt = lambda d: from_utc(d).strftime('%d %b %Y, %H:%M') if d else None   # stored UTC, shown in venue time
     return {'id': st.id, 'name': st.name, 'idle_seconds': st.idle_seconds or IDLE_DEFAULT,
             'status': status, 'created_by': st.created_by, 'created_at': fmt(st.created_at),
             'paired_at': fmt(st.paired_at), 'last_seen_at': fmt(st.last_seen_at),

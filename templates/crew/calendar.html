@@ -89,6 +89,7 @@ const cal = new FullCalendar.Calendar($('calendar'), {
   // Month, Week, Day and List at every width; on a narrow screen the buttons wrap onto their own row
   headerToolbar: { left: 'prev,next today', center: 'title', right: VIEWS.join(',') },
   buttonText: { today: 'Today', month: 'Month', week: 'Week', day: 'Day', list: 'List' },
+  buttonHints: { prev: 'Previous $0', next: 'Next $0', today: 'Go to today' },
   height: 'auto', dayMaxEvents: 4, nowIndicator: true, navLinks: true, selectable: true,
   scrollTime: '08:00:00', eventTimeFormat: { hour: 'numeric', minute: '2-digit', meridiem: 'short' },
   slotLabelFormat: { hour: 'numeric', minute: '2-digit', meridiem: 'short' },
@@ -104,6 +105,11 @@ const cal = new FullCalendar.Calendar($('calendar'), {
   },
   datesSet: (a) => {
     cal.setOption('height', a.view.type.startsWith('timeGrid') ? 720 : 'auto');
+    // The arrow buttons are icons: give them a name a screen reader says ("Previous month")
+    const unit = { dayGridMonth: 'month', timeGridWeek: 'week', listWeek: 'week', timeGridDay: 'day' }[a.view.type] || 'period';
+    document.querySelectorAll('.fc-prev-button, .fc-next-button').forEach((b) => {
+      b.setAttribute('aria-label', `${b.classList.contains('fc-prev-button') ? 'Previous' : 'Next'} ${unit}`);
+    });
     try { localStorage.setItem(VIEW_KEY, a.view.type); } catch (_) {}      // come back to the view you were using
   },
   eventDidMount: (i) => {

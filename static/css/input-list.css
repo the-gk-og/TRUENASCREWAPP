@@ -38,3 +38,32 @@ tr.il-radio td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
   .il-use { grid-template-columns: 2.8rem minmax(0, 1fr) auto; }
   .il-use input[data-field="performer"] { grid-column: 2; }
 }
+
+/* Tablets in portrait and phones: nine columns don't fit, so each channel becomes a small card
+   (number on the left; source and delete on top; mic, stand, radio; then gear, notes and acts)
+   instead of the table scrolling sideways. */
+@media (max-width: 900px) {
+  .il-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .il-table, .il-table tbody { display: block; }
+  .il-table tr { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: .5rem; row-gap: .35rem;
+    grid-template-areas: "ch source source del" "ch kind stand radio" ". gear notes notes" ". acts acts acts";
+    padding: .6rem 0; border-bottom: 1px solid var(--border); align-items: end; }
+  .il-table td { display: block; padding: 0; border: 0; min-width: 0 !important; }
+  .il-table td[data-label]::before { content: attr(data-label); display: block; font-size: .72rem; font-weight: 600; color: var(--text-secondary); margin-bottom: .1rem; }
+  .il-table td[data-c="ch"] { grid-area: ch; align-self: start; }
+  .il-table td[data-c="source"] { grid-area: source; }
+  .il-table td[data-c="del"] { grid-area: del; }
+  .il-table td[data-c="kind"] { grid-area: kind; }
+  .il-table td[data-c="stand"] { grid-area: stand; }
+  .il-table td[data-c="radio"] { grid-area: radio; text-align: center; }
+  .il-table td[data-c="gear"] { grid-area: gear; }
+  .il-table td[data-c="gear"] select { max-width: none; }
+  .il-table td[data-c="notes"] { grid-area: notes; }
+  .il-table td[data-c="acts"] { grid-area: acts; white-space: normal; display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
+  .il-table td[data-c="acts"]::before { display: inline; margin: 0 .2rem 0 0; }
+  .il-table td[data-c="acts"]:empty { display: none; }
+  .il-table .il-num { width: 100%; }
+}
+@media (max-width: 480px) {
+  .il-table tr { grid-template-areas: "ch source source del" "ch kind stand radio" ". gear gear gear" ". notes notes notes" ". acts acts acts"; }
+}

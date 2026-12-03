@@ -135,6 +135,9 @@ def duration_minutes(text):
     if m:
         a, b, c = int(m.group(1)), int(m.group(2)), m.group(3)
         return a * 60 + b + int(c) / 60 if c else a + b / 60
+    m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\s*(\d{1,2})', t)   # "1h 15" = 75, not 60
+    if m:
+        return float(m.group(1)) * 60 + int(m.group(2))
     total, found = 0.0, False
     for num, unit in re.findall(r'(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b', t):
         found = True

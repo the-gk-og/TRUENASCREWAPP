@@ -221,3 +221,14 @@ def test_approve_rechecks_skills_and_records_override(app, admin, alice, bob, se
     assert db.session.get(ShiftAssignment, aid).user_id == uid('bob')
     o = SkillOverride.query.one()
     assert o.user_id == uid('bob') and o.skill_names == 'LX desk'
+
+
+def test_offers_hide_ones_that_clash(app, alice, bob):
+    """Someone isn't shown an offer they couldn't take because it clashes with their own shift."""
+    start = datetime.now() + timedelta(days=6)
+    sid_clash = _offer(alice, _shift(start=start))
+    sid_free = _offer(alice, _shift(start=start + timedelta(days=2), title='Free night'))
+    _shift(owner='bob', start=start + timedelta(hours=1), title='Bob is busy')
+    bob_user = db.session.get(User, uid('bob'))
+    shown = [s.id for s in shift_swaps.open_offers_for(bob_user)]
+    assert sid_free in shown and sid_clash not in shown

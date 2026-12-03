@@ -73,3 +73,11 @@ def test_zone_can_be_set_in_dotenv(tmp_path):
     r = run({'TZ': 'UTC', 'PYTHON_DOTENV_DISABLED': None}, code)   # conftest turns .env off for the suite
     assert r['zone'] == 'Australia/Perth'
     assert abs((datetime.fromisoformat(r['now']) - wall('Australia/Perth', r['utc'])).total_seconds()) < 5
+
+
+def test_from_utc_shows_stored_utc_times_in_venue_time():
+    code = ("import venue_time, json; from datetime import datetime; venue_time.use_venue_timezone(); "
+            "print(json.dumps({'t': venue_time.from_utc(datetime(2026, 12, 3, 13, 30)).isoformat(), "
+            "'none': venue_time.from_utc(None)}))")
+    r = run({'TZ': 'UTC', 'SHOWWISE_TIMEZONE': 'Australia/Sydney'}, code)
+    assert r == {'t': '2026-12-04T00:30:00', 'none': None}       # AEDT is UTC+11

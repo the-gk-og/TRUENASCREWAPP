@@ -1313,8 +1313,14 @@ def global_search():
                                             if (u.status or 'available') != 'available' else '') if x),
              'url': _unit_url(u)} for u in units[:6]]})
 
-    events = [e for e in Event.query.filter(like_any(Event.title, Event.location))
-              .order_by(Event.event_date.desc()).limit(200) if match(e.title, e.location)]
+    # Upcoming events soonest first (the next rehearsal, not the one in a year), then past ones
+    # most recent first
+    found = [e for e in Event.query.filter(like_any(Event.title, Event.location)).limit(500)
+             if match(e.title, e.location)]
+    _now = datetime.now()
+    upcoming = sorted((e for e in found if (e.event_end_date or e.event_date) >= _now), key=lambda e: e.event_date)
+    past = sorted((e for e in found if (e.event_end_date or e.event_date) < _now), key=lambda e: e.event_date, reverse=True)
+    events = upcoming + past
     if events:
         groups.append({'label': 'Events', 'hits': [
             {'title': e.title,

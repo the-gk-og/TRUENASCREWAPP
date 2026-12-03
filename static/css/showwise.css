@@ -933,3 +933,17 @@ tr:hover td { background: var(--bg-table-hover); }
     .card, .sw-list, .sw-table-wrap { box-shadow: none !important; break-inside: avoid; }
     a { color: inherit !important; }
 }
+
+/* Global search results (sw-shell.js adds .wide when it places the dropdown) */
+.sw-gs-results.wide { width: min(520px, calc(100vw - 16px)); right: auto; }
+.sw-gs-results.wide .sw-gs-hit { flex-direction: column; align-items: stretch; gap: .1rem; padding: .55rem .75rem; min-height: 44px; justify-content: center; }
+.sw-gs-results.wide .sw-gs-hit small { margin-left: 0; max-width: none; white-space: normal; }
+.sw-gs-foot { display: flex; flex-wrap: wrap; gap: .25rem .9rem; padding: .6rem .75rem; border-top: 1px solid var(--border); font-size: .88rem; }
+.sw-gs-foot a { color: var(--primary); font-weight: 600; text-decoration: none; padding: .35rem 0; }
+
+/* Event page tabs on phones: in the three-across tab grid a long label ("Running order 6") is
+   wider than its cell at 360-375px; let it wrap onto two lines instead of being cut off. */
+  @media (max-width: 700px) {
+    .ev-tabs button { display: block; align-content: center; white-space: normal; line-height: 1.2; text-align: center; padding: .3rem .3rem; }
+    .ev-tabs button .n { display: inline-block; white-space: nowrap; }
+  }

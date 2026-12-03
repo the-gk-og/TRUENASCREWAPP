@@ -114,3 +114,14 @@ def test_show_caller_keys_hint(app, admin, alice):
     view = alice.get(f'/events/{eid}/show').data.decode()      # view only: just full screen
     assert 'id="scKeys"' in view and '<kbd>F</kbd>' in view
     assert '<kbd>U</kbd>' not in view and 'Page Down' not in view
+
+
+def test_search_lists_the_next_event_first(app, admin):
+    """'band rehearsal' should show the next rehearsal first, not the one furthest in the future."""
+    from datetime import datetime, timedelta
+    for days in (300, 2, 60, -30):
+        d = (datetime.now() + timedelta(days=days)).replace(second=0, microsecond=0)
+        mk(admin, title=f'Band rehearsal {days}', event_date=d.strftime('%Y-%m-%dT%H:%M'),
+           event_end_date=(d + timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M'))
+    titles = [h['title'] for h in search(admin, 'band rehearsal')['Events']]
+    assert titles == ['Band rehearsal 2', 'Band rehearsal 60', 'Band rehearsal 300', 'Band rehearsal -30']

@@ -79,7 +79,9 @@ def test_dashboard_shows_pending_shifts_and_swaps_by_shift_name(app, admin, alic
     assert f'/crew/my-schedule#a{a.id}' in html
 
     # bob offers his shift to anyone: alice sees it's up for grabs
-    _, _, b = shift_for('bob', title='Bump-in crew', status='accepted', event_title='Winter Gala')
+    # (two days later, so it doesn't clash with alice's own shift: clashing offers are hidden)
+    _, _, b = shift_for('bob', title='Bump-in crew', status='accepted', event_title='Winter Gala',
+                        start=SOON + timedelta(days=2))
     bob = client_for(app, 'bob')
     assert bob.post(f'/shifts/assignment/{b.id}/swap', json={}).status_code == 200
     html = alice.get('/dashboard').get_data(as_text=True)

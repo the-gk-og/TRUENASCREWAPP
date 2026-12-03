@@ -32,26 +32,26 @@
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
     <div class="card sw-stat">
         <p style="opacity: 0.9; font-size: 0.9rem; margin-bottom: 0.5rem;">Active Hires</p>
-        <h2 style="font-size: 2rem; margin: 0;">{{ active_hired|length }}</h2>
+        <p style="font-size: 2rem; margin: 0; font-weight: 700; line-height: 1.2;">{{ active_hired|length }}</p>
     </div>
     
     <div class="card sw-stat">
         <p style="opacity: 0.9; font-size: 0.9rem; margin-bottom: 0.5rem;">Returned</p>
-        <h2 style="font-size: 2rem; margin: 0;">{{ returned_hired|length }}</h2>
+        <p style="font-size: 2rem; margin: 0; font-weight: 700; line-height: 1.2;">{{ returned_hired|length }}</p>
     </div>
     
     <div class="card sw-stat">
         <p style="opacity: 0.9; font-size: 0.9rem; margin-bottom: 0.5rem;">Due Soon (7 days)</p>
-        <h2 style="font-size: 2rem; margin: 0;">
+        <p style="font-size: 2rem; margin: 0; font-weight: 700; line-height: 1.2;">
             {{ active_hired|selectattr('return_date', 'lt', upcoming_threshold)|list|length }}
 
-        </h2>
+        </p>
     </div>
 </div>
 
 <!-- Active Hired Equipment -->
 <div class="card">
-    <h3 style="margin-bottom: 1.5rem;"><i class="fas fa-clock"></i> Active Hires ({{ active_hired|length }})</h3>
+    <h2 style="margin-bottom: 1.5rem; font-size: 1.17rem;"><i class="fas fa-clock"></i> Active Hires ({{ active_hired|length }})</h2>
     
     {% if active_hired %}
     <div id="hiredList" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.5rem;">
@@ -61,7 +61,7 @@
             <div style="display: flex; align-items: start; gap: 0.75rem; margin-bottom: 1rem;">
                 <input type="checkbox" class="bulk-checkbox" style="width: 20px; height: 20px; display: none; cursor: pointer; flex-shrink: 0; margin-top: 0.25rem;">
                 <div style="flex: 1; min-width: 0;">
-                    <h4 style="margin: 0 0 0.5rem 0; color: var(--dark); word-break: break-word;">{{ hired.name }}</h4>
+                    <h3 style="margin: 0 0 0.5rem 0; color: var(--dark); word-break: break-word; font-size: 1rem;">{{ hired.name }}</h3>
                     
                     {% if hired.supplier %}
                     <p style="margin: 0.25rem 0; color: var(--text-secondary); font-size: 0.85rem;">
@@ -133,7 +133,7 @@
 <!-- Returned Equipment -->
 {% if returned_hired %}
 <div class="card">
-    <h3 style="margin-bottom: 1.5rem;"><i class="fas fa-check-circle"></i> Returned Equipment ({{ returned_hired|length }})</h3>
+    <h2 style="margin-bottom: 1.5rem; font-size: 1.17rem;"><i class="fas fa-check-circle"></i> Returned Equipment ({{ returned_hired|length }})</h2>
     
     <table>
         <thead>
@@ -253,7 +253,7 @@
         <h2><i class="fas fa-file-csv"></i> Import Hired Equipment from CSV</h2>
         
         <div style="background: #f0f4ff; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; border-left: 4px solid var(--primary);">
-            <h4 style="margin-bottom: 0.5rem;">CSV Format:</h4>
+            <h3 style="margin-bottom: 0.5rem; font-size: 1rem;">CSV Format:</h3>
             <p style="font-size: 0.85rem; margin-bottom: 0.5rem;">Your CSV should have these columns:</p>
             <code style="display: block; background: white; padding: 0.5rem; border-radius: 4px; font-size: 0.85rem;">
                 name, supplier, hire_date, return_date, cost, quantity, notes
