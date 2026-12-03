@@ -50,6 +50,16 @@ def line_window(line):
     return start, max(start, end)
 
 
+def line_qty(line):
+    """A pick list line's quantity as a whole number of at least 1. Old rows (or other callers)
+    can hold text or a negative number; one bad line must not break every page that sums demand."""
+    try:
+        q = int(line.quantity) if line.quantity is not None else 1
+    except (TypeError, ValueError):
+        return 1
+    return max(1, q)
+
+
 def overlaps(a, b):
     """Do two (start, end) windows share any time?"""
     return a[0] <= b[1] and b[0] <= a[1]
@@ -89,7 +99,7 @@ def _demands(eq):
     for line in PickListItem.query.filter(PickListItem.equipment_id == eq.id,
                                           PickListItem.event_id.isnot(None)).all():
         s = slot(line.event)
-        s['planned'] += line.quantity or 1
+        s['planned'] += line_qty(line)
         s['window'] = _union(s['window'], line_window(line))
         s['line_ids'].append(line.id)
         s['unit_ids'] += [l.unit_id for l in line.unit_links]
@@ -105,7 +115,7 @@ def _demands(eq):
             rows[b.event_id] = rows.get(b.event_id, 0) + b.outstanding
         rows = list(rows.items())
     for event_id, n in rows:
-        ev = db.session.get(Event, event_id)
+        ev = db.session.get(Event, event_id) if event_id else None
         if ev is not None and n:
             slot(ev)['out'] += n
 
@@ -140,7 +150,7 @@ def type_status(eq, event, extra=0, demands=None):
             peak, at_peak = total, live
 
     busy_ids = set(others) | {event.id}
-    quarantined = repair = 0
+    quarantined = repair = missing = 0
     still_out = []
     if eq.is_individual:
         usable = 0
@@ -155,6 +165,9 @@ def type_status(eq, event, extra=0, demands=None):
                 repair += 1
                 continue
             co = u.open_checkout
+            if co is None and u.case_link is not None and u.case_link.missing_at is not None:
+                missing += 1                 # flagged missing from its case: not on the shelf
+                continue
             if co and co.event_id not in busy_ids:
                 still_out.append({'what': u.asset_tag, 'event_id': co.event_id,
                                   'event_title': co.event.title if co.event else ''})
@@ -175,7 +188,7 @@ def type_status(eq, event, extra=0, demands=None):
         'usable': usable, 'short': short, 'line_ids': list(mine['line_ids']),
         'others': [{'event_id': s['event'].id, 'event_title': s['event'].title, 'qty': s['qty'],
                     'when': _when(s['window'])} for s in at_peak],
-        'quarantined': quarantined, 'repair': repair, 'still_out': still_out,
+        'quarantined': quarantined, 'repair': repair, 'missing': missing, 'still_out': still_out,
     }
     status['message'] = _type_message(status) if short else ''
     return status
@@ -189,6 +202,8 @@ def _type_message(s):
         why.append(f"{s['repair']} in repair")
     if s['quarantined']:
         why.append(f"{s['quarantined']} out of use")
+    if s.get('missing'):
+        why.append(f"{s['missing']} missing from {'its case' if s['missing'] == 1 else 'their cases'}")
     by_event = {}
     for o in s['still_out']:
         by_event.setdefault(o['event_title'], []).append(o['what'])

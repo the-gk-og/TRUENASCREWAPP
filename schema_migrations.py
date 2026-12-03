@@ -116,11 +116,68 @@ def _m2_equipment_tracking(conn: Connection) -> None:
         f"WHERE id IN (SELECT DISTINCT equipment_id FROM {unit})"))
 
 
+def _rebuild_sqlite_table(conn: Connection, name: str) -> None:
+    """SQLite can't change a column's NOT NULL or foreign key in place: rename the table, create it
+    afresh from models.py, copy the rows across and drop the old one."""
+    from extensions import db
+    import models  # noqa: F401
+    table = db.metadata.tables[name]
+    old = f'_old_{name}'
+    conn.execute(text(f'ALTER TABLE {_q(conn, name)} RENAME TO {_q(conn, old)}'))
+    for idx in index_names(conn, old):
+        if idx and not idx.startswith('sqlite_autoindex'):
+            conn.execute(text(f'DROP INDEX IF EXISTS {_q(conn, idx)}'))
+    table.create(conn)
+    common = [c for c in column_names(conn, old) if c in table.columns]
+    cols = ', '.join(_q(conn, c) for c in common)
+    conn.execute(text(f'INSERT INTO {_q(conn, name)} ({cols}) SELECT {cols} FROM {_q(conn, old)}'))
+    conn.execute(text(f'DROP TABLE {_q(conn, old)}'))
+    print(f'  ✓ Rebuilt {name}')
+
+
+def _event_id_nullable(conn: Connection, table: str) -> bool:
+    return any(c['name'] == 'event_id' and c['nullable'] for c in inspect(conn).get_columns(table))
+
+
+def _m3_keep_gear_history(conn: Connection) -> None:
+    """Deleting an event kept deleting its gear check-outs (ON DELETE CASCADE, NOT NULL event_id).
+    The check-outs now outlive the event: event_id becomes nullable with ON DELETE SET NULL, and the
+    event's title is kept in event_title. Also clears pick list quantities that aren't a positive
+    whole number, which broke every page that sums demand."""
+    for table in ('unit_checkout', 'bulk_checkout'):
+        if not has_table(conn, table):
+            continue
+        add_column(conn, table, 'event_title', 'VARCHAR(200)')
+        t, ev = _q(conn, table), _q(conn, 'event')
+        conn.execute(text(f'UPDATE {t} SET event_title = (SELECT title FROM {ev} WHERE {ev}.id = {t}.event_id) '
+                          f'WHERE event_title IS NULL'))
+        if _event_id_nullable(conn, table):
+            continue
+        if conn.dialect.name == 'sqlite':
+            _rebuild_sqlite_table(conn, table)
+            continue
+        conn.execute(text(f'ALTER TABLE {t} ALTER COLUMN event_id DROP NOT NULL'))
+        for fk in inspect(conn).get_foreign_keys(table):
+            if fk['constrained_columns'] == ['event_id'] and fk.get('name'):
+                conn.execute(text(f'ALTER TABLE {t} DROP CONSTRAINT {_q(conn, fk["name"])}'))
+        conn.execute(text(f'ALTER TABLE {t} ADD CONSTRAINT {_q(conn, f"fk_{table}_event")} '
+                          f'FOREIGN KEY (event_id) REFERENCES {ev} (id) ON DELETE SET NULL'))
+    if has_table(conn, 'pick_list_item'):
+        pli = _q(conn, 'pick_list_item')
+        if conn.dialect.name == 'sqlite':
+            conn.execute(text(f"UPDATE {pli} SET quantity = 1 WHERE quantity IS NULL "
+                              f"OR typeof(quantity) != 'integer' OR quantity < 1"))
+        else:
+            conn.execute(text(f'UPDATE {pli} SET quantity = 1 WHERE quantity IS NULL OR quantity < 1'))
+
+
 MIGRATIONS: list[Migration] = [
     Migration(1, 'pre-versioning columns (all_day, decline_reason, calendar_token, display_name)',
               _m1_pre_versioning_columns),
     Migration(2, 'equipment.tracking (individual for types that already have units, else bulk)',
               _m2_equipment_tracking),
+    Migration(3, 'gear check-outs outlive a deleted event; clean bad pick list quantities',
+              _m3_keep_gear_history),
 ]
 
 LATEST_VERSION = max(m.version for m in MIGRATIONS)

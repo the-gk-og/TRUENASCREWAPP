@@ -192,6 +192,7 @@
         busy = false;
         if (status === 401) return;
         const u = data.unit, label = u ? `${u.asset_tag} · ${u.equipment_name}` : '';
+        if (ok && data.is_case) return caseResult(data);
         if (ok) {
             const warns = (data.warnings || []).map((w) => w.message);
             const back = data.action === 'return';
@@ -204,6 +205,17 @@
         }
         if (data.conflict === 'choose_unit') { beep('warn'); return chooseUnit(data); }
         if (data.conflict === 'choose_quantity') { beep('warn'); return chooseQuantity(data); }
+        if (data.conflict === 'consumable') { beep('hi'); return shelfResult(data.consumable); }
+        if (data.conflict === 'just_out' || data.conflict === 'just_back') {
+            beep('warn');
+            return result('warn', 'Scanned twice?', label, [data.error], data.conflict === 'just_out' ? [
+                { label: 'It’s coming back', icon: 'arrow-right-to-bracket', run: () => submit(Object.assign({}, body, { mode: 'return', force: true })) },
+                { label: 'Leave it out', cls: 'btn-primary', run: ready },
+            ] : [
+                { label: 'Take it out again', icon: 'arrow-right-from-bracket', run: () => submit(Object.assign({}, body, { mode: 'out', force: true })) },
+                { label: 'Leave it in', cls: 'btn-primary', run: ready },
+            ]);
+        }
         if (data.needs_confirm) {
             beep('warn');
             const elsewhere = (data.blockers || []).some((b) => b.code === 'out_elsewhere');
@@ -216,12 +228,65 @@
                     { label: 'Leave it', run: ready },
                 ]);
         }
+        if (data.needs_confirm) return;
         beep('err');
         const title = data.conflict === 'quarantined' ? 'Don’t take this one'
             : data.conflict === 'not_found' ? 'Label not recognised'
             : data.conflict === 'not_out' ? 'That one isn’t out' : status === 0 ? 'No connection' : 'That didn’t work';
         logRow('err', `${title}${label ? ': ' + label : ''}`);
         result('err', title, label, [data.error || 'Could not record that scan']);
+    }
+
+    /* A road case: it and everything packed in it moved together */
+    function caseResult(data) {
+        const c = data.case, back = data.action === 'return', moved = new Set(data.moved || []);
+        const warns = (data.warnings || []).map((w) => w.message).concat(data.info ? [data.info] : []);
+        beep(warns.length ? 'warn' : back ? 'back' : 'ok');
+        logRow(back ? 'back' : 'ok', `${back ? 'Back' : 'Out'}: ${c.asset_tag} (case, ${c.count} inside)`);
+        const rows = c.contents.map((x) => {
+            const flag = x.quarantined ? 'out of use: leave it behind' : x.missing ? 'missing'
+                : moved.has(x.id) ? (back ? 'back in' : 'going out') : '';
+            const canFlag = !x.missing && !x.quarantined;
+            return `<li><div class="main"><code>${esc(x.asset_tag)}</code> ${esc(x.equipment_name)}
+                ${flag ? `<div class="meta">${esc(flag)}</div>` : ''}</div>
+                ${canFlag ? `<button type="button" class="btn btn-secondary ks-btn-sm" data-missing="${x.id}">Missing</button>` : ''}</li>`;
+        }).join('') || '<li class="co-none">Nothing is packed in this case.</li>';
+        result(back ? 'back' : 'ok', back ? 'Case back in' : 'Case going out', data.message, warns, [
+            { label: 'Undo', icon: 'rotate-left', run: async () => {
+                const r = await api('POST', `/station/api/case/${c.id}/undo`, { action: back ? 'return' : 'out' });
+                if (r.ok) { beep('warn'); logRow('warn', r.data.message); result('idle', 'Undone', r.data.message); }
+                else { beep('err'); result('err', 'Could not undo', r.data.error); }
+            } },
+        ], `<p class="co-big-item">Inside (${c.count}). Tap <b>Missing</b> for anything that isn’t in the case.</p><ul class="co-list co-pick ks-pick">${rows}</ul>`);
+        $$('#ksResult [data-missing]').forEach((b) => b.addEventListener('click', async () => {
+            b.disabled = true;
+            const r = await api('POST', `/station/api/case/${c.id}/missing`,
+                { unit_id: parseInt(b.dataset.missing, 10), event_id: data.event_id || eventId(), action: data.action });
+            if (r.ok) {
+                logRow('warn', r.data.message);
+                b.hidden = true;
+                b.closest('li').querySelector('.main').insertAdjacentHTML('beforeend', '<div class="meta">missing</div>');
+            } else { beep('err'); b.disabled = false; }
+        }));
+    }
+
+    /* A shelf label (tape, batteries…): take one */
+    function shelfResult(c) {
+        result('info', c.name, `Shelf label · ${c.quantity} ${c.unit} left${c.is_low ? ' · running low' : ''}`,
+            c.location ? [`Lives in: ${c.location}`] : null, [
+            { label: 'Take 1', cls: 'btn-primary', icon: 'minus', run: async () => {
+                const r = await api('POST', `/station/api/consumable/${c.id}/use`, { amount: 1, event_id: eventId() });
+                if (!r.ok) { beep('err'); return result('err', 'That didn’t work', c.name, [r.data.error]); }
+                beep('ok'); logRow('ok', `Used 1 ${c.unit}: ${c.name}`);
+                result('ok', `Took 1 from stock`, `${c.name} · ${r.data.item.quantity} ${c.unit} left`, null, [
+                    { label: 'Undo', icon: 'rotate-left', run: async () => {
+                        const u = await api('POST', `/station/api/consumable/undo/${r.data.movement.id}`);
+                        if (u.ok) { beep('warn'); result('idle', 'Undone', `${c.name} · ${u.data.item.quantity} left`); }
+                        else { beep('err'); result('err', 'Could not undo', u.data.error); }
+                    } }]);
+            } },
+            { label: 'Cancel', run: ready },
+        ]);
     }
 
     function undoButton(action, cid) {
@@ -268,31 +333,52 @@
             submit({ unit_id: parseInt(b.dataset.pick, 10), mode: b.dataset.mode })));
     }
 
-    function chooseQuantity(data, force) {
-        const eq = data.equipment;
-        if (event === 'return') {
-            return result('err', `${eq.name} is counted, not scanned`, 'Count-only gear is checked back in from the Scan gear page in ShowWise.');
+    function chooseQuantity(data) {
+        const eq = data.equipment, canBack = data.can_return || 0;
+        if (event === 'return' && !canBack) {
+            return result('err', `No ${eq.name} is out`, 'Nothing of this to bring back in.');
         }
-        let n = 1;
+        const back = event === 'return' || (data.suggest === 'return' && canBack > 0);
+        let n = back ? canBack : 1;
         const paint = () => { $('#ksQty').textContent = n; };
-        result('warn', `How many ${eq.name}?`, `${data.available} of ${data.owned} should be in storage`, null, [
-            { label: 'Take them out', cls: 'btn-primary', icon: 'arrow-right-from-bracket', run: async () => {
-                const r = await api('POST', '/station/api/bulk', { event_id: eventId(), equipment_id: eq.id, quantity: n, force: !!force });
-                if (r.ok) { beep('ok'); logRow('ok', r.data.message); result('ok', 'Going out', r.data.message); }
-                else if (r.data.needs_confirm) {
-                    beep('warn');
-                    result('warn', 'Are you sure?', r.data.error, null, [
-                        { label: `Take ${n} anyway`, cls: 'btn-primary', run: async () => {
-                            const r2 = await api('POST', '/station/api/bulk', { event_id: eventId(), equipment_id: eq.id, quantity: n, force: true });
-                            if (r2.ok) { beep('ok'); logRow('ok', r2.data.message); result('ok', 'Going out', r2.data.message); }
-                            else { beep('err'); result('err', 'That didn’t work', r2.data.error); }
-                        } },
-                        { label: 'Cancel', run: ready }]);
-                } else { beep('err'); result('err', 'That didn’t work', r.data.error); }
-            } },
-            { label: 'Cancel', run: ready },
-        ], `<div class="ks-qty"><button type="button" class="btn btn-secondary" id="ksMinus" aria-label="Fewer">−</button>
-              <span id="ksQty">1</span><button type="button" class="btn btn-secondary" id="ksPlus" aria-label="More">+</button></div>`);
+        const taken = async (r, qty) => {
+            beep('ok'); logRow('ok', r.data.message);
+            const bid = r.data.checkout.id;
+            result('ok', 'Going out', r.data.message, (r.data.warnings || []).map((w) => w.message), [
+                { label: 'Undo', icon: 'rotate-left', run: async () => {
+                    const u = await api('POST', `/station/api/bulk/${bid}/undo`);
+                    if (u.ok) { beep('warn'); logRow('warn', u.data.message); result('idle', 'Undone', u.data.message); }
+                    else { beep('err'); result('err', 'Could not undo', u.data.error); }
+                } }]);
+        };
+        const takeOut = async () => {
+            const r = await api('POST', '/station/api/bulk', { event_id: eventId(), equipment_id: eq.id, quantity: n, force: false });
+            if (r.ok) return taken(r);
+            if (r.data.needs_confirm) {
+                beep('warn');
+                return result('warn', 'Are you sure?', r.data.error, null, [
+                    { label: `Take ${n} anyway`, cls: 'btn-primary', run: async () => {
+                        const r2 = await api('POST', '/station/api/bulk', { event_id: eventId(), equipment_id: eq.id, quantity: n, force: true });
+                        if (r2.ok) taken(r2); else { beep('err'); result('err', 'That didn’t work', r2.data.error); }
+                    } },
+                    { label: 'Cancel', run: ready }]);
+            }
+            beep('err'); result('err', 'That didn’t work', r.data.error);
+        };
+        const bringBack = async () => {
+            const r = await api('POST', '/station/api/bulk/return', { event_id: eventId(), equipment_id: eq.id, quantity: n });
+            if (r.ok) { beep('back'); logRow('back', r.data.message); result('back', 'Back in', r.data.message); }
+            else { beep('err'); result('err', 'That didn’t work', r.data.error); }
+        };
+        const acts = [];
+        if (canBack) acts.push({ label: 'Back in', cls: back ? 'btn-primary' : 'btn-secondary', icon: 'arrow-right-to-bracket', run: bringBack });
+        if (event !== 'return') acts.push({ label: 'Take out', cls: back ? 'btn-secondary' : 'btn-primary', icon: 'arrow-right-from-bracket', run: takeOut });
+        acts.push({ label: 'Cancel', run: ready });
+        result('warn', back ? `How many ${eq.name} came back?` : `How many ${eq.name}?`,
+            event === 'return' ? `${canBack} out at the moment` : `${data.available} of ${data.owned} should be in storage${data.out_here ? ` · ${data.out_here} out on this event` : ''}`,
+            null, acts,
+            `<div class="ks-qty"><button type="button" class="btn btn-secondary" id="ksMinus" aria-label="Fewer">−</button>
+              <span id="ksQty">${n}</span><button type="button" class="btn btn-secondary" id="ksPlus" aria-label="More">+</button></div>`);
         $('#ksMinus').addEventListener('click', () => { n = Math.max(1, n - 1); paint(); });
         $('#ksPlus').addEventListener('click', () => { n += 1; paint(); });
     }
@@ -305,6 +391,7 @@
         if (r.status === 401) return;
         if (!r.ok) { beep('err'); return result('err', r.status === 0 ? 'No connection' : 'Label not recognised', code, [r.data.error]); }
         beep('hi');
+        if (r.data.kind === 'consumable') return shelfResult(r.data.consumable);
         const eq = r.data.equipment, u = r.data.unit, s = eq.summary || {}, co = u && u.checkout;
         const where = !u ? null : u.quarantine ? `Out of use: ${u.quarantine.reason}` : co ? `Out on ${co.event_title} since ${co.checked_out_at}` : 'In storage';
         result('info', eq.name, u ? `${u.asset_tag} · ${u.state_label || u.status}` : 'Label for the whole set',

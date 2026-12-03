@@ -68,8 +68,9 @@ def test_scan_out_then_scan_again_returns(app, alice, mic):
     s = alice.get(f'/equipment/checkout/event/{ev}').get_json()
     assert [c['asset_tag'] for c in s['out']] == ['MIC-01'] and s['returned'] == []
 
-    # Scanning the unit's QR URL again returns it (auto mode)
-    r = scan(alice, ev, f'https://crew.example/equipment/unit/{tag("MIC-01").id}/view')
+    # Scanning the unit's QR URL again returns it (auto mode), once it isn't a double read
+    co.checked_out_at -= timedelta(minutes=1); db.session.commit()
+    r = scan(alice, ev, f'http://localhost/equipment/unit/{tag("MIC-01").id}/view')
     assert r.status_code == 200 and r.get_json()['action'] == 'return'
     db.session.refresh(co)
     assert co.returned_by == 'alice' and co.returned_at is not None
@@ -184,14 +185,27 @@ def test_checkout_page_renders_desktop_and_mobile(app, alice, mic):
     assert alice.get('/equipment/checkout/event/9999').status_code == 404
 
 
-def test_deleting_event_or_unit_removes_checkouts(app, admin, alice, mic):
+def test_deleting_event_keeps_history_and_unit_delete_is_checked(app, admin, alice, mic):
     ev = mk_event('Gig')
     scan(alice, ev, 'MIC-01')
     scan(alice, ev, 'MIC-02')
-    assert admin.delete(f'/equipment/unit/{tag("MIC-01").id}').status_code == 200
+    # An item that is out can't be deleted
+    assert admin.delete(f'/equipment/unit/{tag("MIC-01").id}').status_code == 409
+    # Nor can the event while its gear is out
+    r = admin.delete(f'/events/{ev}')
+    assert r.status_code == 409 and 'MIC-01' in r.get_json()['error'] and db.session.get(Event, ev)
+    for t in ('MIC-01', 'MIC-02'):
+        scan(alice, ev, t, mode='return')
+    # Deleting an item with history asks first
+    r = admin.delete(f'/equipment/unit/{tag("MIC-01").id}')
+    assert r.status_code == 409 and r.get_json()['needs_confirm'] and 'Retired' in r.get_json()['error']
+    assert admin.delete(f'/equipment/unit/{tag("MIC-01").id}', json={'confirm': True}).status_code == 200
     assert UnitCheckout.query.count() == 1
+    # Once it's all back the event can go, and MIC-02's history stays with the title kept
     assert admin.delete(f'/events/{ev}').status_code == 200
-    assert UnitCheckout.query.count() == 0
+    co = UnitCheckout.query.one()
+    assert co.event_id is None and co.to_dict()['event_title'] == 'Gig'
+    assert 'Returned from Gig' in [t['title'] for t in alice.get(f'/equipment/unit/{co.unit_id}/history').get_json()['timeline']]
 
 
 # ── Maintenance history ──────────────────────────────────────────────────────

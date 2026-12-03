@@ -58,7 +58,7 @@
             <p class="sw-hint">Up to {{ max_photos }} photos.</p>
         </div>
 
-        <p class="sw-hint" style="margin-bottom:.9rem">It will be taken out of use and the gear admins will be told.</p>
+        <p class="sw-hint" style="margin-bottom:.9rem" id="faultWhat">It will be taken out of use and the gear admins will be told.</p>
         <div class="sw-error" id="faultErr" {% if not error %}hidden{% endif %}>{{ error or '' }}</div>
         <div class="sw-actions">
             <button type="submit" class="btn btn-danger" id="faultSend">Report fault</button>
@@ -87,8 +87,19 @@
     const err = document.getElementById('faultErr'), send = document.getElementById('faultSend');
     const MAX = {{ max_photos }};
     let picked = [];
-    form.querySelectorAll('.fault-sev input').forEach(r => r.addEventListener('change', () =>
-        form.querySelectorAll('.fault-sev label').forEach(l => l.classList.toggle('on', l.contains(r) ? r.checked : false))));
+    // Minor: logged for the gear admins, the item stays in use. Anything worse takes it out of use.
+    const ALREADY_OUT = {{ 'true' if unit.status == 'quarantined' else 'false' }};
+    const what = () => {
+        const minor = (form.querySelector('.fault-sev input:checked') || {}).value === 'minor';
+        document.getElementById('faultWhat').textContent = minor && !ALREADY_OUT
+            ? 'The gear admins will be told. It stays in use until they decide, so it can still go out.'
+            : 'It will be taken out of use and the gear admins will be told.';
+    };
+    form.querySelectorAll('.fault-sev input').forEach(r => r.addEventListener('change', () => {
+        form.querySelectorAll('.fault-sev label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
+        what();
+    }));
+    what();
     photos.addEventListener('change', () => {
         picked = picked.concat(Array.from(photos.files)).slice(0, MAX);   // each camera shot adds one
         photos.value = '';
@@ -110,7 +121,7 @@
             const r = await fetch(form.action, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json' } });
             const data = await r.json().catch(() => ({}));
             if (!r.ok || data.error) throw new Error(data.error || `Request failed (${r.status})`);
-            SW.toast(`${data.unit.asset_tag} reported and taken out of use`);
+            SW.toast(data.quarantine ? `${data.unit.asset_tag} reported and taken out of use` : `${data.unit.asset_tag} reported. It stays in use`);
             setTimeout(() => { location.href = {{ back_url|tojson }}; }, 600);
         } catch (ex) { send.disabled = false; send.textContent = 'Report fault'; fail(ex.message); }
     });

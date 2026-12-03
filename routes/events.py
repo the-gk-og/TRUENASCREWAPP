@@ -700,8 +700,12 @@ def delete_event(id):
     scope = request.args.get('scope', 'this')
     if scope not in ('this', 'future', 'all'):
         raise ApiError('Invalid scope')
+    from models import gear_out_message
+    members = series_members(event, scope)
+    gear_out = next((msg for msg in map(gear_out_message, members) if msg), None)
+    if gear_out:                     # gear history is kept, but gear that is out must come back first
+        return jsonify({'error': gear_out, 'conflict': 'gear_out'}), 409
     try:
-        members = series_members(event, scope)
         for m in members:
             db.session.delete(m)
         db.session.commit()

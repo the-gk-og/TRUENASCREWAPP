@@ -238,6 +238,7 @@ def test_scan_out_and_back_recorded_as_person(app, admin, alice, gear):
     assert r.status_code == 200
     db.session.refresh(co)
     assert co.returned_at is None
+    co.checked_out_at -= timedelta(minutes=1); db.session.commit()     # not a double read
 
     # The next person signs in: their scans are theirs
     assert alice.post('/settings/scan-badge/new').status_code == 200

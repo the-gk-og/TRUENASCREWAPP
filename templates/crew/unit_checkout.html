@@ -182,6 +182,7 @@
             return;
         }
         busy = false; beep('ok');
+        if (r.kind === 'consumable') { shelfResult(r.consumable); pause(false); return; }
         const eq = r.equipment, u = r.unit, s = eq.summary, co = u && u.checkout;
         const where = !u ? null : u.quarantine ? `Out of use: ${u.quarantine.reason}` : co ? `Out on ${co.event_title} since ${co.checked_out_at}` : 'In storage';
         const canReport = u && !['quarantined', 'retired', 'lost'].includes(u.status);
@@ -224,7 +225,8 @@
             before: openCheckoutId ? () => SW.api('POST', `/equipment/checkout/${openCheckoutId}/return`, {}) : null,
         });
         pause(false);
-        if (q) { showResult('warn', 'Taken out of use', `${unit.asset_tag} · ${unit.equipment_name || ''}`, [q.reason, 'Put it to one side. It can’t go out until someone has checked it.']); refresh(); }
+        if (q && q.minor) { showResult('info', 'Problem reported', `${unit.asset_tag} · ${unit.equipment_name || ''}`, [q.reason, 'It stays in use. The gear admins have been told.']); refresh(); }
+        else if (q) { showResult('warn', 'Taken out of use', `${unit.asset_tag} · ${unit.equipment_name || ''}`, [q.reason, 'Put it to one side. It can’t go out until someone has checked it.']); refresh(); }
     }
     const problemButton = (unit, eventId, cid) => ({ label: 'Report a problem', icon: 'triangle-exclamation', cls: 'btn-secondary', run: () => reportProblem(unit, eventId, cid) });
 
@@ -258,6 +260,19 @@
         }
         if (data.conflict === 'choose_unit') { beep('warn'); chooseUnit(data); return { ask: true }; }       // camera stays paused
         if (data.conflict === 'choose_quantity') { beep('warn'); chooseQuantity(data); return { ask: true }; }
+        if (data.conflict === 'consumable') { beep('ok'); shelfResult(data.consumable); pause(false); return { ask: true }; }
+        if (data.conflict === 'just_out' || data.conflict === 'just_back') {
+            beep('warn');
+            const wasOut = data.conflict === 'just_out';
+            showResult('warn', 'Scanned twice?', label, [data.error], wasOut ? [
+                { label: 'It’s coming back', icon: 'arrow-right-to-bracket', run: () => { pause(false); submit(Object.assign({}, body, { mode: 'return', force: true })); } },
+                { label: 'Leave it out', cls: 'btn-primary', run: () => { ready(); pause(false); } },
+            ] : [
+                { label: 'Take it out again', icon: 'arrow-right-from-bracket', run: () => { pause(false); submit(Object.assign({}, body, { mode: 'out', force: true })); } },
+                { label: 'Leave it in', cls: 'btn-primary', run: () => { ready(); pause(false); } },
+            ]);
+            return { ask: true };
+        }
         if (data.needs_confirm) {
             beep('warn');
             const elsewhere = (data.blockers || []).some(b => b.code === 'out_elsewhere');
@@ -335,19 +350,50 @@
             submit({ unit_id: parseInt(b.dataset.pick, 10), mode: b.dataset.mode })));
     }
 
+    /* ---------- a shelf label (consumables: tape, batteries…) ---------- */
+    function shelfResult(c) {
+        const left = `${c.quantity} ${c.unit} left${c.is_low ? ' · running low' : ''}`;
+        showResult('info', c.name, `Shelf label · ${left}`, c.location ? [`Lives in: ${c.location}`] : null, [
+            { label: 'Take 1', cls: 'btn-primary', icon: 'minus', run: async () => {
+                const r = await post(`/consumables/${c.id}/use`, { amount: 1, event_id: EVENT_ID });
+                if (r.ok) { beep('ok'); showResult('ok', `Took 1 from stock`, `${c.name} · ${r.data.item.quantity} ${c.unit} left`, null,
+                    [{ label: 'Undo', icon: 'rotate-left', run: async () => {
+                        const u = await post(`/consumables/movement/${r.data.movement.id}/undo`);
+                        if (u.ok) { beep('warn'); showResult('idle', 'Undone', `${c.name} · ${u.data.item.quantity} left`); }
+                        else showResult('err', 'Could not undo', u.data.error);
+                    } }]); }
+                else { beep('err'); showResult('err', 'That didn’t work', c.name, [r.data.error]); }
+            } },
+            { label: 'Open its page', icon: 'arrow-up-right-from-square', run: () => { location.href = c.url; } },
+        ]);
+    }
+
+    /* ---------- counted gear: how many going out, or coming back ---------- */
     function chooseQuantity(data) {
-        const eq = data.equipment;
-        if (!EVENT_ID) { showResult('err', 'Choose an event first'); pause(false); return; }
-        showResult('warn', `How many ${eq.name}?`, `${data.available} of ${data.owned} in storage${data.out_here ? ` · ${data.out_here} already out on this event` : ''}`, null, null,
+        const eq = data.equipment, canBack = data.can_return || 0;
+        if (!EVENT_ID && !canBack) { showResult('err', 'Choose an event first', `None of ${eq.name} is out right now`); pause(false); return; }
+        const back = data.suggest === 'return' && canBack > 0;
+        const sub = EVENT_ID ? `${data.available} of ${data.owned} in storage${data.out_here ? ` · ${data.out_here} out on this event` : ''}`
+                             : `${canBack} out at the moment`;
+        showResult('warn', back ? `How many ${eq.name} came back?` : `How many ${eq.name}?`, sub, null, null,
             `<form class="co-qty">
                 <button type="button" class="btn btn-secondary co-step" data-step="-1" aria-label="One fewer">−</button>
-                <input type="number" class="sw-input" min="1" max="100000" value="1" inputmode="numeric" aria-label="How many">
+                <input type="number" class="sw-input" min="1" max="100000" value="${back ? canBack : 1}" inputmode="numeric" aria-label="How many">
                 <button type="button" class="btn btn-secondary co-step" data-step="1" aria-label="One more">+</button>
-                <button type="submit" class="btn btn-primary">Take out</button>
+                ${canBack ? `<button type="button" class="btn ${back ? 'btn-primary' : 'btn-secondary'}" data-back><i class="fas fa-arrow-right-to-bracket"></i> Back in</button>` : ''}
+                ${EVENT_ID ? `<button type="submit" class="btn ${back ? 'btn-secondary' : 'btn-primary'}"><i class="fas fa-arrow-right-from-bracket"></i> Take out</button>` : ''}
                 <button type="button" class="btn btn-secondary" data-cancel>Cancel</button></form>`);
         const form = $('#coResult .co-qty'), inp = $('input', form);
+        inp.select();
         $$('[data-step]', form).forEach(b => b.addEventListener('click', () => { inp.value = Math.max(1, (parseInt(inp.value, 10) || 0) + parseInt(b.dataset.step, 10)); }));
         $('[data-cancel]', form).addEventListener('click', () => { ready(); pause(false); });
+        const backBtn = $('[data-back]', form);
+        if (backBtn) backBtn.addEventListener('click', async () => {
+            const quantity = parseInt(inp.value, 10) || 0;
+            const r = await post('/equipment/checkout/bulk/return', { event_id: EVENT_ID, equipment_id: eq.id, quantity });
+            if (!r.ok) { beep('err'); return SW.toast(r.data.error, 'error'); }
+            beep('back'); showResult('back', 'Back in', r.data.message); pause(false); refresh();
+        });
         form.addEventListener('submit', async e => {
             e.preventDefault();
             const quantity = parseInt(inp.value, 10) || 0;
@@ -358,7 +404,14 @@
                 r = await send(true);
             }
             if (!r.ok) { beep('err'); return SW.toast(r.data.error, 'error'); }
-            const warns = (r.data.warnings || []).map(w => w.message); beep(warns.length ? 'warn' : 'ok'); showResult('ok', 'Going out', `${quantity} × ${eq.name}`, warns); pause(false); refresh();
+            const warns = (r.data.warnings || []).map(w => w.message); beep(warns.length ? 'warn' : 'ok');
+            const bid = r.data.checkout.id;
+            showResult('ok', 'Going out', `${quantity} × ${eq.name}`, warns, [{ label: 'Undo', icon: 'rotate-left', run: async () => {
+                const u = await post(`/equipment/checkout/bulk/${bid}/undo`);
+                if (u.ok) { beep('warn'); showResult('idle', 'Undone', u.data.message); } else showResult('err', 'Could not undo', u.data.error);
+                refresh();
+            } }]);
+            pause(false); refresh();
         });
     }
 
@@ -374,29 +427,48 @@
         box.innerHTML = (queue.length ? `<div class="co-queue-wait"><i class="fas fa-cloud-arrow-up"></i>
                 <span><strong>${queue.length} scan${queue.length === 1 ? '' : 's'} waiting to send.</strong> They are saved on this phone. Keep this page open.</span>
                 <button type="button" class="btn btn-secondary btn-sm" data-send>Send now</button></div>` : '')
-            + (problems.length ? `<div class="co-queue-bad"><strong>${problems.length} saved scan${problems.length === 1 ? '' : 's'} need${problems.length === 1 ? 's' : ''} doing again</strong>
-                <ul>${problems.map(p => `<li><code>${esc(p.label)}</code> ${esc(p.why)}</li>`).join('')}</ul>
+            + (problems.length ? `<div class="co-queue-bad"><strong>${problems.length} saved scan${problems.length === 1 ? '' : 's'} need${problems.length === 1 ? 's' : ''} you</strong>
+                <ul>${problems.map((p, i) => `<li><code>${esc(p.label)}</code> ${esc(p.why)}${p.body ? ` <button type="button" class="btn btn-primary btn-sm" data-answer="${i}">Answer it</button>` : ''}</li>`).join('')}</ul>
                 <button type="button" class="btn btn-secondary btn-sm" data-clear>OK, got it</button></div>` : '');
         const send = $('[data-send]', box), clear = $('[data-clear]', box);
         if (send) send.onclick = flush;
-        if (clear) clear.onclick = () => { problems = []; paintQueue(); };
+        if (clear) clear.onclick = () => { problems = problems.filter(p => p.body); paintQueue(); };
+        $$('[data-answer]', box).forEach(b => b.onclick = () => { const p = problems[parseInt(b.dataset.answer, 10)]; if (p) answerSaved(p.body); });
     }
+    // A saved scan that needs an answer (a box label: how many? a set label: which one?) is
+    // asked as soon as the phone is back online, never dropped.
+    let asking = null;
     async function flush() {
         if (flushing || !queue.length || busy) return;
         flushing = true;
         let sentCount = 0;
+        const ask = [];
         while (queue.length) {
             const item = queue[0];
             const { ok, status, data } = await post('/equipment/checkout/scan', item.body);
             if (!ok && status === 0) break;                                  // still offline: try again later
             queue.shift(); queueSave();
             if (ok) sentCount++;
-            else problems.push({ label: item.label, why: data.conflict === 'choose_unit' || data.conflict === 'choose_quantity'
-                ? 'was a label for a whole set. Scan it again.' : (data.error || 'could not be recorded. Scan it again.') });
+            else if (['choose_unit', 'choose_quantity', 'just_out', 'just_back'].includes(data.conflict) || data.needs_confirm)
+                ask.push({ label: item.label, body: item.body, data });
+            else problems.push({ label: item.label, why: data.error || 'could not be recorded. Scan it again.' });
         }
         flushing = false;
-        if (sentCount) { SW.toast(`${sentCount} saved scan${sentCount === 1 ? '' : 's'} sent`); refresh(); }
+        if (sentCount) {
+            SW.toast(`${sentCount} saved scan${sentCount === 1 ? '' : 's'} sent`); refresh();
+            if ($('#coResult .co-big.warn') && /Saved on this phone/.test($('#coResult').textContent))
+                showResult('ok', 'Saved scans sent', `${sentCount} scan${sentCount === 1 ? '' : 's'} recorded`);
+        }
+        ask.forEach(a => problems.push({ label: a.label, why: 'needs an answer', body: a.body }));
         paintQueue();
+        if (ask.length) answerSaved(ask[0].body);
+    }
+    async function answerSaved(body) {
+        problems = problems.filter(p => p.body !== body);
+        paintQueue();
+        pause(false);
+        const r = await submit(Object.assign({}, body, { code: body.code }), true);
+        if (r && r.ask) SW.toast('A scan you saved offline needs an answer', 'info');
     }
     window.addEventListener('online', flush);
     setInterval(() => { if (queue.length) flush(); }, 15000);
@@ -488,13 +560,13 @@
                 title: `${b.equipment_name} coming back`, submitText: 'Back in',
                 fields: [
                     { name: 'quantity', label: `How many came back? (${b.outstanding} out)`, type: 'number', min: 0, max: b.outstanding, value: b.outstanding, required: true },
-                    { name: 'close', label: 'The rest won’t come back (used up or lost)', type: 'checkbox',
+                    { name: 'close', label: 'The rest won’t come back (used up or lost): take them off the stock count', type: 'checkbox',
                       show: v => v.quantity != null && v.quantity < b.outstanding },
                 ],
                 onSubmit: async v => {
                     if (!v.quantity && !v.close) throw new Error('Enter how many came back');
-                    await SW.api('POST', `/equipment/checkout/bulk/${b.id}/return`, { quantity: v.quantity, close: !!v.close });
-                    SW.toast(`${v.quantity} × ${b.equipment_name} back in`);
+                    const r = await SW.api('POST', `/equipment/checkout/bulk/${b.id}/return`, { quantity: v.quantity, close: !!v.close });
+                    SW.toast(r.message || `${v.quantity} × ${b.equipment_name} back in`);
                 },
             });
             refresh();

@@ -152,7 +152,7 @@
           <div class="sw-seg sw-sev">${SEVERITIES.map(([v, l]) => `<button type="button" data-sev="${v}" aria-pressed="${v === 'major'}">${l}</button>`).join('')}</div></div>
         <div class="sw-field"><label class="btn btn-secondary sw-problem-photo"><i class="fas fa-camera"></i> <span>Add photos</span>
           <input type="file" accept="image/*" capture="environment" multiple class="sr-only"></label></div>
-        <p class="sw-hint" style="margin-bottom:.9rem">It will be taken out of use until someone has checked it.</p>
+        <p class="sw-hint" style="margin-bottom:.9rem" data-what>It will be taken out of use until someone has checked it.</p>
         <div class="sw-error" hidden></div>
         <div class="sw-actions">
           <button type="button" class="btn btn-secondary" data-cancel>Cancel</button>
@@ -165,9 +165,17 @@
         $('#swProbOpt', d.body).textContent = picked === 'Something else' ? '(please say what)' : '(optional)';
         err.hidden = true;
       }));
+      // Minor: the admins are told and it stays in use. Not usable / unsafe: out of use.
+      const minorOnly = () => severity === 'minor' && unit.status !== 'quarantined';
+      const sendLabel = () => (minorOnly() ? 'Report it' : 'Take it out of use');
       d.body.querySelectorAll('[data-sev]').forEach((b) => b.addEventListener('click', () => {
         severity = b.dataset.sev;
         d.body.querySelectorAll('[data-sev]').forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+        $('[data-what]', d.body).textContent = minorOnly()
+          ? 'The gear admins will be told. It stays in use until they decide.'
+          : 'It will be taken out of use until someone has checked it.';
+        send.textContent = sendLabel();
+        send.classList.toggle('btn-danger', !minorOnly()); send.classList.toggle('btn-primary', minorOnly());
       }));
       file.addEventListener('change', () => {
         shots = shots.concat(Array.from(file.files)).slice(0, 6);     // each camera shot adds one
@@ -184,17 +192,18 @@
         const cat = picked ? PROBLEMS.find((p) => p[0] === picked)[2] : '';
         sending = true; send.disabled = true; send.textContent = 'Saving…';
         try {
-          if (opts.before) await opts.before();
+          if (opts.before && !minorOnly()) await opts.before();      // a minor fault doesn't bring it back in
           const fd = new FormData();
           fd.append('summary', extra);
           if (cat) fd.append('category', cat);
           fd.append('severity', severity);
           for (const f of shots) fd.append('photos', await shrink(f));
           if (opts.eventId) fd.append('event_id', opts.eventId);
-          result = (await postForm(`/equipment/unit/${unit.id}/fault`, fd)).quarantine;
-          SW.toast(`${unit.asset_tag} taken out of use`);
+          const r = await postForm(`/equipment/unit/${unit.id}/fault`, fd);
+          result = r.quarantine || { minor: true, reason: r.report ? r.report.summary : extra };
+          SW.toast(r.quarantine ? `${unit.asset_tag} taken out of use` : `${unit.asset_tag} reported. It stays in use`);
           d.close();
-        } catch (e) { sending = false; send.disabled = false; send.textContent = 'Take it out of use'; fail(e.message); }
+        } catch (e) { sending = false; send.disabled = false; send.textContent = sendLabel(); fail(e.message); }
       };
     });
   };

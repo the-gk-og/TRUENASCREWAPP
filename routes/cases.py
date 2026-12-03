@@ -55,7 +55,7 @@ def content_row(link):
             'missing_event': link.missing_event.title if link.missing_event else '',
             'checkout_id':   co.id if co else None,
             'out_event_id':  co.event_id if co else None,
-            'out_event_title': co.event.title if co and co.event else ''}
+            'out_event_title': co.title if co else ''}
 
 
 def case_dict(case):
@@ -142,6 +142,9 @@ def case_add(uid):
         if kind == 'type':
             return jsonify({'error': f'That is the group label for {hit.name}. Scan the label on the item itself',
                             'conflict': 'group_label'}), 409
+        if kind == 'consumable':
+            return jsonify({'error': f'That is the shelf label for {hit.name}, not an item that goes in a case',
+                            'conflict': 'not_found'}), 404
         if kind is None:
             return jsonify({'error': hit, 'conflict': 'not_found'}), 404
         unit = hit
@@ -215,9 +218,10 @@ def case_scan(case, event, mode, force):
     links = list(case.case_contents)
     members = [case] + [l.unit for l in links]
     co = case.open_checkout
-    returning = mode == 'return' or (mode == 'auto' and event is not None and (
-        (co and co.event_id == event.id) or
-        (co is None and any(m.open_checkout and m.open_checkout.event_id == event.id for m in members))))
+    # The case itself decides: out here means it is coming back. A case in the store is going
+    # out, even if something packed in it is already out on this event on its own.
+    returning = mode == 'return' or (mode == 'auto' and event is not None and co is not None
+                                     and co.event_id == event.id)
 
     # ── Back in: everything that is out comes back, wherever it went ──────────
     if returning:
@@ -231,7 +235,7 @@ def case_scan(case, event, mode, force):
             mco = m.open_checkout
             if event and mco.event_id != event.id:
                 warnings.append({'code': 'other_event',
-                                 'message': f'{m.asset_tag} was out on {mco.event.title}, not {event.title}'})
+                                 'message': f'{m.asset_tag} was out on {mco.title}, not {event.title}'})
             _close(mco)
             done.append(m.id)
         still_out = [l.unit.asset_tag for l in links if l.missing_at and l.unit.open_checkout]
@@ -273,7 +277,7 @@ def case_scan(case, event, mode, force):
                                                           f'{UNIT_STATUS_LABELS.get(m.status, m.status).lower()}'})
         if mco:
             blockers.append({'code': 'out_elsewhere',
-                             'message': f'{m.asset_tag} is still out on {mco.event.title}'})
+                             'message': f'{m.asset_tag} is still out on {mco.title}'})
         going.append(m)
     if blockers and not force:
         return {'error': '; '.join(b['message'] for b in blockers), 'conflict': blockers[0]['code'],
@@ -289,20 +293,39 @@ def case_scan(case, event, mode, force):
         mco = m.open_checkout
         if mco:
             _close(mco, note=f'Moved to {event.title} by {current_user.username}')
-        w, info = _picklist_check(m, event)
+        w, info, line_id = _picklist_check(m, event)
         if m.id != case.id:                    # the case itself rarely sits on a pick list
             warnings += w
         if info:
             infos.append(info)
-        db.session.add(UnitCheckout(unit_id=m.id, event_id=event.id, checked_out_by=current_user.username,
-                                    checked_out_at=_now(),
+        db.session.add(UnitCheckout(unit_id=m.id, event_id=event.id, event_title=event.title,
+                                    checked_out_by=current_user.username, checked_out_at=_now(),
+                                    moved_from_id=mco.id if mco else None, allocated_line_id=line_id,
                                     notes=f'In case {case.asset_tag}' if m.id != case.id else None))
     db.session.commit()
+    warnings = _merge_warnings(warnings)
     n = sum(1 for m in going if m.id != case.id)
     return {'success': True, 'action': 'out', 'is_case': True, 'unit': _unit_brief(case),
             'case': case_dict(case), 'moved': [m.id for m in going], 'warnings': warnings,
             'info': '; '.join(infos) or None, 'event_id': event.id,
             'message': f'{case.asset_tag} checked out to {event.title} with {n} item{"" if n == 1 else "s"}'}, 200
+
+
+def _merge_warnings(warnings):
+    """One line per message: three DI boxes not on the pick list is one warning, not three."""
+    seen, out = {}, []
+    for w in warnings:
+        key = w['message']
+        if key in seen:
+            seen[key]['count'] = seen[key].get('count', 1) + 1
+            continue
+        w = dict(w)
+        seen[key] = w
+        out.append(w)
+    for w in out:
+        if w.get('count', 1) > 1:
+            w['message'] = f"{w['message']} (×{w['count']})"
+    return out
 
 
 @cases_bp.route('/equipment/case/<int:uid>/missing', methods=['POST'])
@@ -327,8 +350,11 @@ def case_missing(uid):
     if action == 'out':
         co = unit.open_checkout
         if co and co.checked_out_by == me and co.checked_out_at >= cutoff:
+            from routes.unit_tracking import _drop_allocation, _reopen_moved_from
+            _drop_allocation(co)
+            prev = _reopen_moved_from(co)
             db.session.delete(co)
-            note = f'{unit.asset_tag} was not checked out'
+            note = f'{unit.asset_tag} was not checked out' + (f' (still out on {prev.title})' if prev else '')
     elif action == 'return':
         last = unit.checkouts[0] if unit.checkouts else None
         if last and last.returned_at and last.returned_by == me and last.returned_at >= cutoff \
@@ -336,7 +362,7 @@ def case_missing(uid):
             last.returned_at = None
             last.returned_by = None
             last.notes = (f'{last.notes}\n' if last.notes else '') + f'Missing from case {case.asset_tag} when it came back'
-            note = f'{unit.asset_tag} is still out on {last.event.title}'
+            note = f'{unit.asset_tag} is still out on {last.title}'
     db.session.commit()
     return jsonify({'success': True, 'case': case_dict(case),
                     'message': f'{unit.asset_tag} flagged missing' + (f'. {note}' if note else '')})
@@ -347,24 +373,29 @@ def case_missing(uid):
 @crew_required
 def case_undo(uid):
     """Body: {action: out|return}. Takes back your own case scan made in the last 10 minutes."""
-    from routes.unit_tracking import UNDO_WINDOW
+    from routes.unit_tracking import UNDO_WINDOW, _drop_allocation, _reopen_moved_from
     case = _get_case(uid)
     action = (request.get_json(silent=True) or {}).get('action')
     me, cutoff = current_user.username, _now() - UNDO_WINDOW
     members = [case] + [l.unit for l in case.case_contents]
-    n = 0
+    n, moved_back = 0, []
     if action == 'out':
         for m in members:
             co = m.open_checkout
             if co and co.checked_out_by == me and co.checked_out_at >= cutoff:
+                _drop_allocation(co)
+                if _reopen_moved_from(co):
+                    moved_back.append(m.asset_tag)
                 db.session.delete(co)
                 n += 1
         message = f'{case.asset_tag} and its contents are back in storage'
+        if moved_back:
+            message += f'. Back out where they were: {", ".join(moved_back)}'
     elif action == 'return':
         for m in members:
             last = m.checkouts[0] if m.checkouts else None
             if (last and last.returned_at and last.returned_by == me and last.returned_at >= cutoff
-                    and not m.open_checkout and m.status != 'quarantined'):
+                    and not m.open_checkout and m.status != 'quarantined' and last.event_id is not None):
                 last.returned_at = None
                 last.returned_by = None
                 n += 1

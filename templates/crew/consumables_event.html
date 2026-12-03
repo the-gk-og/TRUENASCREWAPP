@@ -34,7 +34,7 @@
             <thead><tr><th>When</th><th>Item</th><th class="num">Change</th><th>Who</th></tr></thead>
             <tbody>
             {% for m in moves %}
-            <tr><td>{{ m.created_at.strftime('%d %b, %H:%M') }}</td>
+            <tr><td>{{ (m.created_at|venue).strftime('%d %b, %H:%M') }}</td>
                 <td>{{ m.consumable.name }}{% if m.note %}<span class="sub">{{ m.note }}</span>{% endif %}</td>
                 <td class="num">{{ '%+d'|format(m.change) }}</td>
                 <td>{{ m.by_username|person }}</td></tr>

@@ -2,6 +2,23 @@
 {% block title %}{{ item.name }} — Equipment — ShowWise{% endblock %}
 
 {% set individual = item.is_individual %}
+{% block head_extra %}
+<style>
+/* "Booked on": a table on wide screens, one card per event on a phone */
+.gb-wrap { overflow-x: auto; }
+.gb-tags .plu-chip { white-space: nowrap; display: inline-block; margin: 0 .2rem .2rem 0; }
+@media (max-width: 640px) {
+    .gb-stack thead { display: none; }
+    .gb-stack, .gb-stack tbody, .gb-stack tr, .gb-stack td { display: block; width: 100%; }
+    .gb-stack tr { padding: .55rem 0; border-bottom: 1px solid var(--border); }
+    .gb-stack td { padding: .1rem 0; border: 0; text-align: left; }
+    .gb-stack td[data-label] { display: flex; gap: .5rem; }
+    .gb-stack td[data-label]::before { content: attr(data-label); flex: 0 0 7.5rem; color: var(--text-secondary); font-size: .85rem; text-align: left; }
+    .gb-table.gb-stack td.num { text-align: left; justify-content: flex-start; }
+    .gb-stack td.gb-tags { flex-wrap: wrap; }
+}
+</style>
+{% endblock %}
 {% block content %}
 <div class="gear">
     <a class="sw-crumb" href="{{ url_for('equipment.equipment_list') }}"><i class="fas fa-arrow-left"></i> Equipment</a>
@@ -27,6 +44,7 @@
         {% if individual %}
         <div class="gear-fact {{ 'bad' if summary.quarantined }}"><b>{{ summary.quarantined }}</b><span>Out of use</span></div>
         {% if summary.repair %}<div class="gear-fact"><b>{{ summary.repair }}</b><span>In repair</span></div>{% endif %}
+        {% if summary.missing %}<div class="gear-fact bad"><b>{{ summary.missing }}</b><span>Missing from a case</span></div>{% endif %}
         {% endif %}
     </div>
 
@@ -53,8 +71,8 @@
     <section class="card" id="bookings">
         <div class="sw-section-head"><h2>Booked on <span class="count">({{ bookings|length }})</span></h2></div>
         {% if bookings %}
-        <div style="overflow-x:auto">
-        <table class="gb-table">
+        <div class="gb-wrap">
+        <table class="gb-table gb-stack">
             <thead><tr><th>Event</th><th>When</th><th class="num">Needs</th><th class="num">Out</th>{% if individual %}<th>Items reserved</th>{% endif %}</tr></thead>
             <tbody>
             {% for b in bookings %}
@@ -62,10 +80,10 @@
                 <td><a href="{{ url_for('picklist.picklist', event_id=b.event_id) }}">{{ b.event_title }}</a>
                     {% if b.finished %}<span class="pill">Finished, not all back</span>{% endif %}
                     {% if b.short %}<div class="pl-meta"><i class="fas fa-triangle-exclamation" style="color:var(--warning)"></i> {{ b.message }}</div>{% endif %}</td>
-                <td>{{ b.when }}</td>
-                <td class="num">{{ b.qty }}</td>
-                <td class="num">{{ b.out or '' }}</td>
-                {% if individual %}<td>{% for t in b.units %}<span class="plu-chip">{{ t }}</span> {% else %}<span class="pl-meta">Any</span>{% endfor %}</td>{% endif %}
+                <td data-label="When">{{ b.when }}</td>
+                <td class="num" data-label="Needs">{{ b.qty }}</td>
+                <td class="num" data-label="Out">{{ b.out or '0' }}</td>
+                {% if individual %}<td data-label="Items reserved" class="gb-tags">{% for t in b.units %}<span class="plu-chip">{{ t }}</span> {% else %}<span class="pl-meta">Any</span>{% endfor %}</td>{% endif %}
             </tr>
             {% endfor %}
             </tbody>
@@ -217,7 +235,7 @@
                     <dt>Lives in</dt><dd>{{ item.location or 'Not set' }}</dd>
                     <dt>Category</dt><dd>{{ item.category or 'None' }}</dd>
                     <dt>Group code</dt><dd><code>{{ item.barcode }}</code></dd>
-                    <dt>Added</dt><dd>{{ item.created_at.strftime('%d %b %Y') if item.created_at else 'Unknown' }}</dd>
+                    <dt>Added</dt><dd>{{ (item.created_at|venue).strftime('%d %b %Y') if item.created_at else 'Unknown' }}</dd>
                 </dl>
             </section>
         </aside>
@@ -282,6 +300,19 @@
         });
     }
 
+    // Deletes the server checks: it refuses (gear out, a packed case) or asks first (history
+    // that would be erased). Returns true once deleted.
+    async function deleteChecked(url, firstAsk) {
+        if (firstAsk && !await SW.confirm(firstAsk, { danger: true, okText: 'Delete' })) return false;
+        try { await SW.api('DELETE', url); return true; }
+        catch (e) {
+            if (!(e.payload && e.payload.needs_confirm)) { SW.toast(e.message, 'error'); return false; }
+            if (!await SW.confirm(e.message, { danger: true, okText: 'Delete anyway', title: 'This erases history' })) return false;
+            try { await SW.api('DELETE', url, { confirm: true }); return true; }
+            catch (e2) { SW.toast(e2.message, 'error'); return false; }
+        }
+    }
+
     function editUnit(u) {
         const quarantined = u.status === 'quarantined';
         SW.form({
@@ -297,8 +328,7 @@
                 { name: 'notes', label: 'Notes', type: 'textarea', rows: 2 },
             ],
             extraButtons: [{ label: 'Remove item', danger: true, onClick: async () => {
-                if (!await SW.confirm(`Remove ${u.asset_tag}? Its label will stop working and its history is deleted.`, { danger: true, okText: 'Remove' })) return null;
-                try { await SW.api('DELETE', `/equipment/unit/${u.id}`); } catch (e) { SW.toast(e.message, 'error'); return null; }
+                if (!await deleteChecked(`/equipment/unit/${u.id}`)) return null;
                 SW.toast('Item removed'); reload(); return true;
             } }],
             onSubmit: async v => {
@@ -358,8 +388,8 @@
         ],
         extraButtons: [{ label: 'Delete type', danger: true, onClick: async () => {
             const n = ITEM.unit_count;
-            if (!await SW.confirm(`Delete ${ITEM.name}${n ? ` and its ${n} item${n === 1 ? '' : 's'}` : ''}? This can’t be undone.`, { danger: true, okText: 'Delete' })) return null;
-            try { await SW.api('DELETE', `/equipment/delete/${ITEM.id}`); } catch (e) { SW.toast(e.message, 'error'); return null; }
+            if (!await deleteChecked(`/equipment/delete/${ITEM.id}`,
+                `Delete ${ITEM.name}${n ? ` and its ${n} item${n === 1 ? '' : 's'}` : ''}? This can’t be undone.`)) return null;
             location.href = '/equipment'; return true;
         } }],
         onSubmit: async v => { await SW.api('PUT', `/equipment/update/${ITEM.id}`, v); SW.toast('Saved'); reload(); },

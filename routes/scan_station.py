@@ -382,6 +382,50 @@ def api_undo(st, user, cid):
     return run_as(user, undo_scan, cid)
 
 
+@scan_station_bp.route('/station/api/bulk/return', methods=['POST'])
+@person_required
+def api_bulk_return(st, user):
+    """Counted gear coming back: same body and answers as /equipment/checkout/bulk/return."""
+    from routes.unit_tracking import bulk_return_by_type
+    return run_as(user, bulk_return_by_type)
+
+
+@scan_station_bp.route('/station/api/bulk/<int:bid>/undo', methods=['POST'])
+@person_required
+def api_bulk_undo(st, user, bid):
+    from routes.unit_tracking import bulk_undo
+    return run_as(user, bulk_undo, bid)
+
+
+@scan_station_bp.route('/station/api/case/<int:uid>/undo', methods=['POST'])
+@person_required
+def api_case_undo(st, user, uid):
+    from routes.cases import case_undo
+    return run_as(user, case_undo, uid)
+
+
+@scan_station_bp.route('/station/api/case/<int:uid>/missing', methods=['POST'])
+@person_required
+def api_case_missing(st, user, uid):
+    from routes.cases import case_missing
+    return run_as(user, case_missing, uid)
+
+
+@scan_station_bp.route('/station/api/consumable/<int:cid>/use', methods=['POST'])
+@person_required
+def api_consumable_use(st, user, cid):
+    """A shelf label scanned at the station: take some (body: {amount?, event_id?})."""
+    from routes.consumables import use_stock
+    return run_as(user, use_stock, cid)
+
+
+@scan_station_bp.route('/station/api/consumable/undo/<int:mid>', methods=['POST'])
+@person_required
+def api_consumable_undo(st, user, mid):
+    from routes.consumables import undo_movement
+    return run_as(user, undo_movement, mid)
+
+
 @scan_station_bp.route('/station/api/problem/<int:uid>', methods=['POST'])
 @person_required
 def api_problem(st, user, uid):
